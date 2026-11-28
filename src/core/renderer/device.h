@@ -51,11 +51,11 @@ namespace Lumos
         SwapChainSupportDetails querySwapChainSupport(VkPhysicalDevice pdevice);
         uint32_t findMemoryType(uint32_t typefilter, VkMemoryPropertyFlags flags);
 
-        // VkFormat findSupportedFormat(const std::vector<VkFormat>& formats,
-        //                              VkImageTiling tiling,
-        //                              VkFormatFeatureFlags flags);
-        // VkFormat depthformat();
-        // bool stenchilComponent(VkFormat format);
+        VkFormat findSupportedFormat(const std::vector<VkFormat>& formats,
+                                     VkImageTiling tiling,
+                                     VkFormatFeatureFlags flags);
+        VkFormat depthformat();
+        bool stenchilComponent(VkFormat format);
         // VkCommandBuffer beginSingleTimeCommands();
         // void endSingleTimeCommands(VkCommandBuffer cmdbuf);
         // void copyBuffers(Buffer& srcBuffer, Buffer& dstBuffer, VkDeviceSize size);
