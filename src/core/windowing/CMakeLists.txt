@@ -3,6 +3,8 @@ target_sources(lumos_core
         events.h
         window.cpp
         window.h
+        input.h
+        input.cpp
 )
 
 target_link_libraries(lumos_core

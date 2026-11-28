@@ -1,7 +1,6 @@
 #pragma once
 #include "engine/engine.h"
 #include "ecs/ecs.h"
-#include "inputsystem.h"
 
 class Application
 {
@@ -12,5 +11,4 @@ public:
 private:
     Lumos::LumosEngine m_engine;
     Ecs m_ecs;
-    InputSystem m_inputsystem{m_ecs};
 };

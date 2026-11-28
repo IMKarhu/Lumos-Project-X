@@ -17,6 +17,7 @@ target_sources(lumos_core
         image.cpp
         sampler.h
         sampler.cpp
+        primitives.h
         # vertex.h
 )
 

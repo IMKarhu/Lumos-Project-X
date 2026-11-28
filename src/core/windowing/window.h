@@ -3,9 +3,11 @@
 #include <GLFW/glfw3.h>
 #include <string>
 #include <functional>
+#include <vector>
 
 namespace Lumos
 {
+    class EventBus;
     class Window
     {
         public:
@@ -28,7 +30,7 @@ namespace Lumos
             void setWindowShouldClose(bool close);
             void windowDimensions(int& width, int& height);
             void setResizeCallback(std::function<void(int, int)> callback);
-            void setScrollCallback(std::function<void(double, double)> callback);
+            void setEventBus(EventBus* eventbus);
         private:
             GLFWwindow *m_window = nullptr;
             int m_width = 0;
@@ -36,15 +38,16 @@ namespace Lumos
             std::string m_title = "";
             bool m_windowresized = false;
             std::function<void(int, int)> m_resizecallback;
-            std::function<void(int, bool)> m_keycallback;
-            std::function<void(double, double)> m_cursorposcallback;
-            std::function<void(int, int, int)> m_cursorclickcallback;
-            std::function<void(double, double)> m_scrollcallback;
+            EventBus* m_eventbus = nullptr;
+
+            bool m_firstcursor = true;
+            double m_lastcursorx = 0.0;
+            double m_lastcursory = 0.0;
 
             static void windowResizeCallback(GLFWwindow *window, int width, int height);
             static void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods);
             static void cursorCallback(GLFWwindow* window, double xpos, double ypos);
             static void mouseClickCallback(GLFWwindow* window, int button, int action, int mods);
-            static void scrollcallback(GLFWwindow* window, double offset, double yoffset);
+            static void scrollcallback(GLFWwindow* window, double xoffset, double yoffset);
     };
 }

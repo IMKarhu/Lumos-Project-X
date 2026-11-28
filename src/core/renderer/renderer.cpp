@@ -14,6 +14,8 @@
 #include "errorcheck.h"
 #include "math/projection.h"
 #include "pipelinebuilder.h"
+#include "vertex.h"
+#include "primitives.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace Lumos
@@ -27,6 +29,15 @@ namespace Lumos
             m_initialized = false;
         }
         m_swapchain = std::make_unique<SwapChain>(*m_device, window, config);
+        m_depthformat = m_device->depthformat();
+        m_depthimage = std::make_unique<Image>(*m_device,
+                m_swapchain->extent().width, m_swapchain->extent().height,
+                m_depthformat,
+                VK_IMAGE_TILING_OPTIMAL,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                VK_IMAGE_ASPECT_DEPTH_BIT);
+
         createCommandPools();
         createCommandBuffers();
         createSyncObjects();
@@ -48,9 +59,10 @@ namespace Lumos
         .shader(*buffer)
         .topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST)
         .descriptorSetLayouts(descriptorlayouts)
+        .depthFormat(m_depthformat)
         .deptBias(false)
         .alphablend()
-        .depth(false, false)
+        .depth(true, false)
         .cullMode(VK_CULL_MODE_NONE)
         .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
         .build(*m_device);
@@ -72,6 +84,7 @@ namespace Lumos
         auto gridbuilder = PipelineBuilder{}
         .shader(*gridbuffer)
         .cullMode(VK_CULL_MODE_NONE)
+        .depthFormat(m_depthformat)
         .depth(false, false)
         .alphablend()
         .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
@@ -85,6 +98,8 @@ namespace Lumos
             m_grid2dpipeline = std::move(gridbuilder.value());
             m_initialized = true;
         }
+        createCubeMesh();
+        createCubePipeline();
         m_initialized = true;
     }
 
@@ -343,13 +358,27 @@ namespace Lumos
 
     void Renderer::beginSwapchainRendering(VkCommandBuffer cmdbuf)
     {
-        VkRenderingAttachmentInfo attachmentinfo{};
-        attachmentinfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-        attachmentinfo.imageView = m_swapchain->imageviews()[m_imageindex];
-        attachmentinfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        attachmentinfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachmentinfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachmentinfo.clearValue.color = {0.1f, 0.1f, 0.1f, 1.0f};
+        VkRenderingAttachmentInfo attachmentinfo {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = m_swapchain->imageviews()[m_imageindex],
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .clearValue {
+                .color = {0.1f, 0.1f, 0.1f, 1.0f}
+            }
+        };
+
+        VkRenderingAttachmentInfo depthinfo {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = m_depthimage->imageview(),
+            .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            .clearValue {
+                .depthStencil = { 1.0f, 0 }
+            }
+        };
 
         VkRenderingInfoKHR renderinfo{};
         renderinfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
@@ -357,6 +386,7 @@ namespace Lumos
         renderinfo.layerCount = 1;
         renderinfo.colorAttachmentCount = 1;
         renderinfo.pColorAttachments = &attachmentinfo;
+        renderinfo.pDepthAttachment = &depthinfo;
 
         vkCmdBeginRendering(cmdbuf, &renderinfo);
 
@@ -382,33 +412,31 @@ namespace Lumos
         vkCmdEndRendering(cmdbuf);
     }
 
-    void Renderer::transitioSwapchainImage(VkCommandBuffer cmdbuf, VkImageLayout oldlayout, VkImageLayout newlayout)
-    {
-        VkImageMemoryBarrier2 barrier {};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-        barrier.oldLayout = oldlayout;
-        barrier.newLayout = newlayout;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = m_swapchain->images()[m_imageindex];
-        barrier.subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1
+    void Renderer::transitionImage(VkCommandBuffer cmdbuf, VkImage image,
+                                   VkImageAspectFlags aspect,
+                                   VkImageLayout oldlayout, VkImageLayout newlayout,
+                                   VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
+                                   VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst)
+    {                               
+        VkImageMemoryBarrier2 barrier {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = stagesrc,
+            .srcAccessMask = accesssrc,
+            .dstStageMask = stagedst,
+            .dstAccessMask = accessdst,
+            .oldLayout = oldlayout,
+            .newLayout = newlayout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange = {
+                .aspectMask = aspect,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = 0,
+                .layerCount = 1
+            }
         };
-        if (newlayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) {
-            barrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-            barrier.srcAccessMask = VK_ACCESS_2_NONE;
-            barrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-            barrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-        } else if (newlayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR) {
-            barrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-            barrier.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-            barrier.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
-            barrier.dstAccessMask = VK_ACCESS_2_NONE;
-        }
 
         VkDependencyInfo dependecyinfo {
             .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
@@ -422,8 +450,41 @@ namespace Lumos
 
     void Renderer::recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata)
     {
-        transitioSwapchainImage(cmdbuf, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
+                VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        transitionImage(cmdbuf, m_depthimage->image(),
+                VK_IMAGE_ASPECT_DEPTH_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT_KHR | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT_KHR | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
         beginSwapchainRendering(cmdbuf);
+
+        const uint32_t cubecount = static_cast<uint32_t>(renderdata.cubes.size());
+        if (cubecount > 0 && m_cubepipeline) {
+            m_cubepipeline->bind(cmdbuf);
+            const std::array cubesets {
+                m_camerasets[m_frameindex],
+                m_meshinstancesets[m_frameindex]
+            };
+            vkCmdBindDescriptorSets(cmdbuf,
+                    VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    m_cubepipeline->layout(),
+                    0, static_cast<uint32_t>(cubesets.size()),
+                    cubesets.data(),
+                    0,
+                    nullptr);
+            const VkBuffer vertexbuffer = m_cubevertexbuffer->buffer();
+            const VkDeviceSize offset = 0;
+            vkCmdBindVertexBuffers(cmdbuf, 0, 1, &vertexbuffer, &offset);
+            vkCmdBindIndexBuffer(cmdbuf, m_cubeindexbuffer->buffer(), 0, VK_INDEX_TYPE_UINT32);
+            vkCmdDrawIndexed(cmdbuf, m_cubeindexcount, cubecount, 0, 0, 0);
+        }
+
         // m_grid2dpipeline->bind(cmdbuf);
         // vkCmdBindDescriptorSets(cmdbuf,
         //         VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -462,7 +523,11 @@ namespace Lumos
             vkCmdDraw(cmdbuf, 6, count, 0, 0);
         }
         endSwapchainRendering(cmdbuf);
-        transitioSwapchainImage(cmdbuf, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
+                VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_NONE,
+                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_NONE);
     }
 
     void Renderer::prepareFrame(VkCommandBuffer cmdbuf, const RenderData& renderdata)
@@ -494,10 +559,42 @@ namespace Lumos
             buffer.unmap();
         }
 
+        if (renderdata.cubes.size() > MAXMESHINSTANCES) {
+            throw std::runtime_error("Too many cube instances");
+        }
+        if (!renderdata.cubes.empty()) {
+            std::vector<GpuMeshInstance> instances;
+            instances.reserve(renderdata.cubes.size());
+            for (const auto& cube : renderdata.cubes) {
+                instances.push_back({
+                    .model = cube.model,
+                    .normalmatrix = glm::transpose(glm::inverse(cube.model)),
+                    .color = cube.color
+                });
+            }
+            auto& meshbuffer = *m_framedata[m_frameindex].meshinstancebuffer;
+            std::memcpy(meshbuffer.map(), instances.data(), instances.size() * sizeof(GpuMeshInstance));
+            meshbuffer.unmap();
+        }
+
+        const CameraData& camera = renderdata.cameradata;
         CameraUBO ubo{};
-        ubo.view = Math::view(renderdata.cameradata.rotation, renderdata.cameradata.position);
-        ubo.proj = Math::orthoProjection(renderdata.cameradata.size, renderdata.cameradata.zoom);
-        ubo.viewproj = Math::orthoViewProj(renderdata.cameradata);
+        if (camera.cameratype == CameraType::Perspective) {
+            const VkExtent2D extent = m_swapchain->extent();
+            const float aspect = extent.height > 0
+                ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
+                : 1.0f;
+            ubo.view = Math::perspectiveView(camera);
+            ubo.proj = Math::perspectiveProjection(camera.fov, aspect, camera.znear, camera.zfar);
+            const glm::vec3 eye = Math::orbitPosition(camera.target, camera.distance, camera.pitch, camera.yaw);
+            ubo.position = glm::vec4(eye, 1.0f);
+        } else {
+            ubo.view = Math::view(camera.rotation, camera.position);
+            ubo.proj = Math::orthoProjection(camera.size, camera.zoom);
+            ubo.position = glm::vec4(camera.position, 1.0f);
+        }
+        ubo.viewproj = ubo.proj * ubo.view;
+        ubo.invviewproj = glm::inverse(ubo.viewproj);
         auto& buffer = *m_framedata[m_frameindex].camerabuffer;
         std::memcpy(buffer.map(), &ubo, sizeof(CameraUBO));
         buffer.unmap();
@@ -540,8 +637,8 @@ namespace Lumos
             .pCommandBuffers = &cmdbuf
         };
 
-        VK_CHECK(vkQueueSubmit(m_device->presentQueue(), 1, &submitinfo, VK_NULL_HANDLE));
-        VK_CHECK(vkQueueWaitIdle(m_device->presentQueue()));
+        VK_CHECK(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, VK_NULL_HANDLE));
+        VK_CHECK(vkQueueWaitIdle(m_device->graphicsQueue()));
 
         vkFreeCommandBuffers(m_device->device(), m_commandpool, 1, &cmdbuf);
     }
@@ -599,6 +696,10 @@ namespace Lumos
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             data.entitybuffer = std::make_unique<Buffer>(*m_device,
                     sizeof(GpuEntity) * MAXENTITIES,
+                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            data.meshinstancebuffer = std::make_unique<Buffer>(*m_device,
+                    sizeof(GpuMeshInstance) * MAXMESHINSTANCES,
                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         }
@@ -697,6 +798,22 @@ namespace Lumos
 
             };
             vkUpdateDescriptorSets(m_device->device(), 1, &entitywrite, 0, nullptr);
+
+            VkDescriptorBufferInfo meshinfo {
+                .buffer = m_framedata[i].meshinstancebuffer->buffer(),
+                .offset = 0,
+                .range = VK_WHOLE_SIZE
+            };
+            VkWriteDescriptorSet meshwrite {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet = m_meshinstancesets[i],
+                .dstBinding = 0,
+                .dstArrayElement = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                .pBufferInfo = &meshinfo
+            };
+            vkUpdateDescriptorSets(m_device->device(), 1, &meshwrite, 0, nullptr);
         }
     }
 
@@ -716,6 +833,14 @@ namespace Lumos
         VK_CHECK(vkDeviceWaitIdle(m_device->device()));
         auto replacement = std::make_unique<SwapChain>(*m_device, m_window, m_config, m_swapchain->swapchain());
         m_swapchain = std::move(replacement);
+        auto depthimage = std::make_unique<Image>(*m_device,
+                m_swapchain->extent().width, m_swapchain->extent().height,
+                m_depthformat,
+                VK_IMAGE_TILING_OPTIMAL,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                VK_IMAGE_ASPECT_DEPTH_BIT);
+        m_depthimage = std::move(depthimage);
 
         // if swapchain image count changes during recreate
         // destroy and recreate semaphores as well which depend on swapchain image count.
@@ -740,7 +865,7 @@ namespace Lumos
         poolsizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         poolsizes[0].descriptorCount = static_cast<uint32_t>(m_framedata.size());
         poolsizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        poolsizes[1].descriptorCount = static_cast<uint32_t>(m_framedata.size());
+        poolsizes[1].descriptorCount = static_cast<uint32_t>(m_framedata.size() * 2);
         poolsizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         poolsizes[2].descriptorCount = 1;
         poolsizes[3].type = VK_DESCRIPTOR_TYPE_SAMPLER;
@@ -748,7 +873,7 @@ namespace Lumos
 
         VkDescriptorPoolCreateInfo poolinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-            .maxSets = static_cast<uint32_t>(m_framedata.size() * 2 + 1),
+            .maxSets = static_cast<uint32_t>(m_framedata.size() * 3 + 1),
             .poolSizeCount = static_cast<uint32_t>(poolsizes.size()),
             .pPoolSizes = poolsizes.data()
         };
@@ -777,6 +902,15 @@ namespace Lumos
             .pSetLayouts = entitylayouts.data()
         };
         VK_CHECK(vkAllocateDescriptorSets(m_device->device(), &entityallocinfo, m_entityset.data()));
+
+        m_meshinstancesets.resize(m_framedata.size());
+        VkDescriptorSetAllocateInfo meshallocinfo {
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            .descriptorPool = m_descriptorpool,
+            .descriptorSetCount = static_cast<uint32_t>(m_meshinstancesets.size()),
+            .pSetLayouts = entitylayouts.data()
+        };
+        VK_CHECK(vkAllocateDescriptorSets(m_device->device(), &meshallocinfo, m_meshinstancesets.data()));
 
         VkDescriptorSetAllocateInfo textureallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
@@ -812,6 +946,78 @@ namespace Lumos
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
         writes[1].pImageInfo = &samplerinfo;
         vkUpdateDescriptorSets(m_device->device(), static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+    }
+
+    std::unique_ptr<Buffer> Renderer::createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage)
+    {
+        // staging buffer (host visible) -> device local buffer
+        auto staging = createBuffer(size, const_cast<void*>(data));
+        auto buffer = std::make_unique<Buffer>(*m_device,
+                size,
+                usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        copyBuffer(*staging, *buffer, size);
+        return buffer;
+    }
+
+    void Renderer::copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size)
+    {
+        VkCommandBuffer cmdbuf = beginSingleTimeCommands();
+        const VkBufferCopy region {
+            .srcOffset = 0,
+            .dstOffset = 0,
+            .size = size
+        };
+        vkCmdCopyBuffer(cmdbuf, src.buffer(), dst.buffer(), 1, &region);
+        endSingleTimeCommands(cmdbuf); // waits for the queue, so the staging buffer can be freed after
+    }
+
+    void Renderer::createCubeMesh()
+    {
+        const MeshData cube = Primitives::cube();
+        m_cubevertexbuffer = createDeviceLocalBuffer(cube.vertices.data(),
+                cube.vertices.size() * sizeof(Vertex),
+                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        m_cubeindexbuffer = createDeviceLocalBuffer(cube.indices.data(),
+                cube.indices.size() * sizeof(uint32_t),
+                VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        m_cubeindexcount = static_cast<uint32_t>(cube.indices.size());
+    }
+
+    void Renderer::createCubePipeline()
+    {
+        auto shader = readShaderFile("shaders/cube.spv");
+        if (!shader) {
+            LS_LOG_ERROR(m_consolelogger, shader.error());
+            return;
+        }
+        const std::array layouts {
+            m_camerasetlayout,
+            m_entitysetlayout // set 1: one storage buffer with the instances
+        };
+        const std::array bindings {
+            Vertex::bindingDescription(0, VK_VERTEX_INPUT_RATE_VERTEX)
+        };
+        const auto attributes = Vertex::attributeDescription();
+
+        // cube triangles are CCW from outside, and stay CCW in Vulkan after the projection's Y flip
+        auto pipeline = PipelineBuilder{}
+        .shader(*shader)
+        .vertexInput(bindings, attributes)
+        .topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST)
+        .cullMode(VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE)
+        .depth(true, true, VK_COMPARE_OP_LESS)
+        .deptBias(false)
+        .alphablend(false)
+        .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
+        .depthFormat(m_depthformat)
+        .descriptorSetLayouts(layouts)
+        .build(*m_device);
+        if (!pipeline) {
+            LS_LOG_VK_ERROR(m_consolelogger, pipeline.error());
+            return;
+        }
+        m_cubepipeline = std::move(pipeline.value());
     }
 
 } // namespace Lumos

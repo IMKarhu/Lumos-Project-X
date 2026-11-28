@@ -12,10 +12,20 @@ namespace Lumos
     struct CameraData
     {
         CameraType cameratype = CameraType::Orthographic;
-        glm::vec2 position;
-        glm::vec2 size;
+        // orthographic: xy = position, size = visible area in world units
+        glm::vec3 position{0.0f};
+        glm::vec2 size{1.0f};
         float zoom = 1.0f;
         float rotation = 0.0f;
+
+        // perspective (angles in degrees)
+        glm::vec3 target{0.0f};
+        float distance = 20.0f;
+        float pitch = 55.0f;
+        float yaw = 45.0f;
+        float fov = 45.0f;
+        float znear = 0.1f;
+        float zfar = 200.0f;
     };
 
     struct RenderObject
@@ -35,10 +45,26 @@ namespace Lumos
         glm::vec4 uvrect{0.0f, 0.0f, 1.0f, 1.0f};
     };
 
+    // one cube to draw this frame
+    struct MeshInstance
+    {
+        glm::mat4 model{1.0f};
+        glm::vec4 color{1.0f};
+    };
+
+    // per-instance GPU data, must match MeshInstance in shader
+    struct GpuMeshInstance
+    {
+        glm::mat4 model{1.0f};
+        glm::mat4 normalmatrix{1.0f};
+        glm::vec4 color{1.0f};
+    };
+
     struct RenderData
     {
         CameraData cameradata;
         std::vector<RenderObject> renderobjects;
+        std::vector<MeshInstance> cubes;
     };
 
     struct ObjectPushConstant

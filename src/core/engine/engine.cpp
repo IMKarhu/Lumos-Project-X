@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include "resources/textureatlas.h"
+#include "math/projection.h"
 
 namespace Lumos
 {
@@ -22,12 +23,8 @@ namespace Lumos
                 m_window->setResizeCallback([this](int width, int height) {
                         resize(width, height);
                 });
-                m_window->setScrollCallback([this](double x, double y) {
-                        ScrollEvent event;
-                        event.xoffset = x;
-                        event.yoffset = y;
-                        m_eventbus.publish(event);
-                });
+                m_window->setEventBus(&m_eventbus);
+                m_input.attach(m_eventbus);
                 m_initialized = true;
             }
 
@@ -70,11 +67,18 @@ namespace Lumos
         for (auto ent : ecs.view<Camera>()) {
             auto& cam = ecs.getComponent<Camera>(ent);
             auto& transform = ecs.getComponent<Transform>(ent);
-            renderdata.cameradata.position = transform.position;
+            renderdata.cameradata.position = glm::vec3(transform.position, 0.0);
             renderdata.cameradata.size = transform.size;
             renderdata.cameradata.cameratype = cam.cameratype;
             renderdata.cameradata.rotation = cam.rotation;
             renderdata.cameradata.zoom = cam.zoom;
+            renderdata.cameradata.target = cam.target;
+            renderdata.cameradata.distance = cam.distance;
+            renderdata.cameradata.pitch = cam.pitch;
+            renderdata.cameradata.yaw = cam.yaw;
+            renderdata.cameradata.fov = cam.fov;
+            renderdata.cameradata.znear = cam.znear;
+            renderdata.cameradata.zfar = cam.zfar;
         }
         for (auto ent : ecs.view<Sprite>()) {
             auto& sprite = ecs.getComponent<Sprite>(ent);
@@ -88,12 +92,25 @@ namespace Lumos
             };
             renderdata.renderobjects.push_back(obj);
         }
+        for (auto ent : ecs.view<CubeMesh, Transform3D>()) {
+            const auto& cube = ecs.getComponent<CubeMesh>(ent);
+            const auto& transform = ecs.getComponent<Transform3D>(ent);
+            renderdata.cubes.push_back({
+                .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
+                .color = cube.color
+            });
+        }
         m_renderer->render(renderdata);
     }
 
     ResourceManager* LumosEngine::resourceManager() const
     {
         return m_resourcemanager.get();
+    }
+
+    const Input& LumosEngine::input() const
+    {
+        return m_input;
     }
 
     Window* LumosEngine::window() const
@@ -108,6 +125,7 @@ namespace Lumos
 
     void LumosEngine::processEvents()
     {
+        m_input.newFrame();
         m_window->pollEvents();
         if (m_window->shouldClose()) {
             m_running = false;

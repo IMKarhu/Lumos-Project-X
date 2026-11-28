@@ -98,9 +98,9 @@ namespace Lumos
         m_resizecallback = std::move(callback);
     }
 
-    void Window::setScrollCallback(std::function<void(double, double)> callback)
+    void Window::setEventBus(EventBus* eventbus)
     {
-        m_scrollcallback = std::move(callback);
+        m_eventbus = eventbus;
     }
 
 
@@ -119,64 +119,63 @@ namespace Lumos
     void Window::keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        std::println("key: {} action: {}", key, action);
-        if(w->m_keycallback) {
-            w->m_keycallback(key, action);
+        if (!w->m_eventbus) {
+            return;
         }
+        KeyPressEvent event;
+        event.key = key;
+        event.scancode = scancode;
+        event.action = action;
+        event.mods = mods;
+        w->m_eventbus->publish(event);
     }
 
     void Window::cursorCallback(GLFWwindow* window, double xpos, double ypos)
     {
-        auto* eventbus = static_cast<EventBus*>(glfwGetWindowUserPointer(window));
-        static bool firstmouse = true;
-        static float lastx = 0.0f;
-        static float lasty = 0.0f;
-        if (firstmouse) {
-            lastx = xpos;
-            lasty = ypos;
-            firstmouse = false;
+        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
+        if (w->m_firstcursor) {
+            w->m_lastcursorx = xpos;
+            w->m_lastcursory = ypos;
+            w->m_firstcursor = false;
         }
-
-        float xoffset = xpos - lastx;
-        float yoffset = lasty - ypos;
-
-        if (eventbus) {
+        if (w->m_eventbus) {
             CursorMoveEvent event;
-            event.x = xoffset;
-            event.y = yoffset;
-            // eventbus->publish(event);
+            event.x = xpos - w->m_lastcursorx;
+            event.y = w->m_lastcursory - ypos;
+            w->m_eventbus->publish(event);
+
             CursorMoveRawEvent rawevent;
             rawevent.x = xpos;
             rawevent.y = ypos;
-            // eventbus->publish(rawevent);
+            w->m_eventbus->publish(rawevent);
         }
-        lastx = xpos;
-        lasty = ypos;
+        w->m_lastcursorx = xpos;
+        w->m_lastcursory = ypos;
     }
 
     void Window::mouseClickCallback(GLFWwindow* window, int button, int action, int mods)
     {
-        auto* eventbus = static_cast<EventBus*>(glfwGetWindowUserPointer(window));
-        if (eventbus) {
-            MouseClickEvent event;
-            event.button = button;
-            event.action = action;
-            event.mods = mods;
-            if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
-                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-            }
-            if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_RELEASE) {
-                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-            }
-            // eventbus->publish(event);
+        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
+        if (!w->m_eventbus) {
+            return;
         }
+        MouseClickEvent event;
+        event.button = button;
+        event.action = action;
+        event.mods = mods;
+        w->m_eventbus->publish(event);
     }
+
     void Window::scrollcallback(GLFWwindow* window, double xoffset, double yoffset)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        if (w->m_scrollcallback) {
-            w->m_scrollcallback(xoffset, yoffset);
+        if (!w->m_eventbus) {
+            return;
         }
+        ScrollEvent event;
+        event.xoffset = xoffset;
+        event.yoffset = yoffset;
+        w->m_eventbus->publish(event);
     }
 }// namespace Lumos
 

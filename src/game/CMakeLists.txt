@@ -2,8 +2,9 @@ add_executable(game
     main.cpp
     application.cpp
     application.h
-    inputsystem.cpp
-    inputsystem.h
+    gamecomponents.h
+    gameplaysystems.h
+    gameplaysystems.cpp
 )
 
 target_link_libraries(game
