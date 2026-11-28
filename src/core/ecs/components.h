@@ -10,11 +10,6 @@ namespace Lumos
         glm::vec2 position;
         glm::vec2 size;
         float rotation;
-
-        bool moveforward = false;
-        bool movebackwards = false;
-        bool moveleft = false;
-        bool moveright = false;
     };
 
     struct Camera
@@ -23,7 +18,27 @@ namespace Lumos
         float zoom = 1.0f;
         float rotation = 0.0f;
 
+        glm::vec3 target{0.0f};
+        float distance = 20.0f;
+        float pitch = 55.0f;   // degrees, angle down from horizontal
+        float yaw = 45.0f;     // degrees, rotation around the up (Y) axis
+        float fov = 45.0f;     // degrees, vertical field of view
+        float znear = 0.1f;
+        float zfar = 200.0f;
+
         bool zoomed = false;
+    };
+
+    struct Transform3D
+    {
+        glm::vec3 position{0.0f};
+        glm::vec3 rotation{0.0f};
+        glm::vec3 scale{1.0f};
+    };
+
+    struct CubeMesh
+    {
+        glm::vec4 color{1.0f};
     };
 
     struct Sprite
