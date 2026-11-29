@@ -63,6 +63,7 @@ void Application::initEngine()
         t.scale = {1.0f, 2.0f, 1.0f};
         m_ecs.addComponent(wall, t);
         m_ecs.addComponent(wall, Lumos::CubeMesh{{0.55f, 0.50f, 0.45f, 1.0f}});
+        m_collisiongrid.setSolid(w, true);
     }
     auto witch = m_ecs.createEntity("witch");
     Lumos::Transform3D wt;
@@ -70,8 +71,14 @@ void Application::initEngine()
     wt.scale = {0.6f, 1.2f, 0.6f};
     wt.rotation = {0.0f, 30.0f, 0.0f};
     m_ecs.addComponent(witch, wt);
-    m_ecs.addComponent(witch, Lumos::CubeMesh{{0.55f, 0.25f, 0.75f, 1.0f}});
+    const glm::vec4 witchcolor{0.55f, 0.25f, 0.75f, 1.0f};
+    m_ecs.addComponent(witch, Lumos::CubeMesh{witchcolor});
+    m_ecs.addComponent(witch, BaseColor{witchcolor});
     m_ecs.addComponent(witch, PlayerController{});
+    m_ecs.addComponent(witch, CircleCollider{0.3f});
+    m_ecs.addComponent(witch, Health{});
+
+    spawnMeleeEnemy(m_ecs, {4.0f, 0.45f, -4.0f});
 }
 
 void Application::run()
@@ -104,8 +111,36 @@ void Application::run()
         }
 
         m_engine.update(delta);
-        updatePlayerMovement(m_ecs, input, static_cast<float>(delta));
-        updateCameraFollow(m_ecs, input, static_cast<float>(delta));
+        const float dt = static_cast<float>(delta);
+
+        const glm::vec3 aimpoint = mouseAimPoint(m_ecs, input, *m_engine.window(), 0.6f);
+        updatePlayer(m_ecs, input, m_collisiongrid, aimpoint, dt);
+        updateProjectiles(m_ecs, m_collisiongrid, dt);
+        updateEnemies(m_ecs, m_collisiongrid, dt);
+        updateHealth(m_ecs, dt);
+        updateVisuals(m_ecs);
+        updateCameraFollow(m_ecs, input, dt);
+
+        // test loop: a new enemy appears 2 s after the last one dies, alternating corners
+        if (enemyCount(m_ecs) == 0) {
+            m_enemyrespawntimer += dt;
+            if (m_enemyrespawntimer >= 2.0f) {
+                m_enemyrespawntimer = 0.0f;
+                static bool otherside = false;
+                otherside = !otherside;
+                spawnMeleeEnemy(m_ecs, otherside ? glm::vec3{-4.0f, 0.45f, 4.0f} : glm::vec3{4.0f, 0.45f, -4.0f});
+            }
+        }
+
+        drawHud(m_ecs, aimpoint, m_engine.debugDraw());
+        if (input.keyPressed(GLFW_KEY_F1)) {
+            m_showcollision = !m_showcollision;
+        }
+        if (m_showcollision) {
+            drawCollisionDebug(m_ecs, m_collisiongrid, m_engine.debugDraw());
+        }
+
+        m_ecs.flushDestroyed();
 
         m_engine.render(m_ecs);
     }

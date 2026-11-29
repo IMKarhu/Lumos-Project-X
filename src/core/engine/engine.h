@@ -4,6 +4,7 @@
 #include "windowing/events.h"
 #include "windowing/input.h"
 #include "renderer/renderer.h"
+#include "renderer/debugdraw.h"
 #include "logging.h"
 #include "ecs/ecs.h"
 #include <string>
@@ -24,6 +25,7 @@ namespace Lumos
         ResourceManager* resourceManager() const;
         Window* window() const;
         const Input& input() const;
+        DebugDraw& debugDraw();
         double deltatime();
         bool running() const;
         void processEvents();
@@ -41,6 +43,7 @@ namespace Lumos
         std::unique_ptr<ResourceManager> m_resourcemanager;
         EventBus m_eventbus;
         Input m_input;
+        DebugDraw m_debugdraw;
 
         void resize(int width, int height);
     };

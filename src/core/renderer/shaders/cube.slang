@@ -9,6 +9,7 @@ struct MeshInstance {
     float4x4 model;
     float4x4 normalmatrix;
     float4 color;
+    float4 params; // x = emissive
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<Camera> m_camera;
@@ -18,6 +19,7 @@ struct VertexOutput {
     float4 position : SV_Position;
     float3 normal : NORMAL;
     float4 color : COLOR0;
+    float emissive : EMISSIVE;
 };
 
 [shader("vertex")]
@@ -30,6 +32,7 @@ VertexOutput vertMain(VSInput input, uint instanceID : SV_InstanceID)
     output.position = mul(m_camera.viewproj, worldpos);
     output.normal = mul(instance.normalmatrix, float4(input.normal, 0.0)).xyz;
     output.color = instance.color;
+    output.emissive = instance.params.x;
     return output;
 }
 
@@ -42,6 +45,7 @@ float4 fragMain(VertexOutput input) : SV_Target0
 
     float3 n = normalize(input.normal);
     float diffuse = max(dot(n, tolight), 0.0);
-    float3 rgb = input.color.rgb * (ambient + (1.0 - ambient) * diffuse);
+    float lighting = lerp(ambient + (1.0 - ambient) * diffuse, 1.0, saturate(input.emissive));
+    float3 rgb = input.color.rgb * lighting;
     return float4(rgb, input.color.a);
 }

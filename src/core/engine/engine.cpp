@@ -97,9 +97,11 @@ namespace Lumos
             const auto& transform = ecs.getComponent<Transform3D>(ent);
             renderdata.cubes.push_back({
                 .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
-                .color = cube.color
+                .color = cube.color,
+                .emissive = cube.emissive
             });
         }
+        renderdata.debuglines = m_debugdraw.takeVertices();
         m_renderer->render(renderdata);
     }
 
@@ -111,6 +113,11 @@ namespace Lumos
     const Input& LumosEngine::input() const
     {
         return m_input;
+    }
+
+    DebugDraw& LumosEngine::debugDraw()
+    {
+        return m_debugdraw;
     }
 
     Window* LumosEngine::window() const

@@ -16,6 +16,8 @@
 #include "pipelinebuilder.h"
 #include "vertex.h"
 #include "primitives.h"
+#include <algorithm>
+#include <cstddef>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace Lumos
@@ -100,6 +102,7 @@ namespace Lumos
         }
         createCubeMesh();
         createCubePipeline();
+        createDebugPipeline();
         m_initialized = true;
     }
 
@@ -522,6 +525,21 @@ namespace Lumos
         if (count > 0) {
             vkCmdDraw(cmdbuf, 6, count, 0, 0);
         }
+
+        if (m_debugvertexcount > 0 && m_debugpipeline) {
+            m_debugpipeline->bind(cmdbuf);
+            vkCmdBindDescriptorSets(cmdbuf,
+                    VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    m_debugpipeline->layout(),
+                    0, 1,
+                    &m_camerasets[m_frameindex],
+                    0,
+                    nullptr);
+            const VkBuffer debugbuffer = m_framedata[m_frameindex].debugvertexbuffer->buffer();
+            const VkDeviceSize offset = 0;
+            vkCmdBindVertexBuffers(cmdbuf, 0, 1, &debugbuffer, &offset);
+            vkCmdDraw(cmdbuf, m_debugvertexcount, 1, 0, 0);
+        }
         endSwapchainRendering(cmdbuf);
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
                 VK_IMAGE_ASPECT_COLOR_BIT,
@@ -569,12 +587,21 @@ namespace Lumos
                 instances.push_back({
                     .model = cube.model,
                     .normalmatrix = glm::transpose(glm::inverse(cube.model)),
-                    .color = cube.color
+                    .color = cube.color,
+                    .params = {cube.emissive, 0.0f, 0.0f, 0.0f}
                 });
             }
             auto& meshbuffer = *m_framedata[m_frameindex].meshinstancebuffer;
             std::memcpy(meshbuffer.map(), instances.data(), instances.size() * sizeof(GpuMeshInstance));
             meshbuffer.unmap();
+        }
+
+        m_debugvertexcount = static_cast<uint32_t>(std::min<size_t>(renderdata.debuglines.size(), MAXDEBUGVERTICES));
+        m_debugvertexcount -= m_debugvertexcount % 2;
+        if (m_debugvertexcount > 0) {
+            auto& debugbuffer = *m_framedata[m_frameindex].debugvertexbuffer;
+            std::memcpy(debugbuffer.map(), renderdata.debuglines.data(), m_debugvertexcount * sizeof(DebugVertex));
+            debugbuffer.unmap();
         }
 
         const CameraData& camera = renderdata.cameradata;
@@ -701,6 +728,10 @@ namespace Lumos
             data.meshinstancebuffer = std::make_unique<Buffer>(*m_device,
                     sizeof(GpuMeshInstance) * MAXMESHINSTANCES,
                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            data.debugvertexbuffer = std::make_unique<Buffer>(*m_device,
+                    sizeof(DebugVertex) * MAXDEBUGVERTICES,
+                    VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         }
     }
@@ -1018,6 +1049,57 @@ namespace Lumos
             return;
         }
         m_cubepipeline = std::move(pipeline.value());
+    }
+
+    void Renderer::createDebugPipeline()
+    {
+        auto shader = readShaderFile("shaders/debug.spv");
+        if (!shader) {
+            LS_LOG_ERROR(m_consolelogger, shader.error());
+            return;
+        }
+        const std::array layouts {
+            m_camerasetlayout
+        };
+        const std::array bindings {
+            VkVertexInputBindingDescription {
+                .binding = 0,
+                .stride = sizeof(DebugVertex),
+                .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+            }
+        };
+        const std::array attributes {
+            VkVertexInputAttributeDescription {
+                .location = 0,
+                .binding = 0,
+                .format = VK_FORMAT_R32G32B32_SFLOAT,
+                .offset = offsetof(DebugVertex, position)
+            },
+            VkVertexInputAttributeDescription {
+                .location = 1,
+                .binding = 0,
+                .format = VK_FORMAT_R32G32B32_SFLOAT,
+                .offset = offsetof(DebugVertex, color)
+            }
+        };
+
+        auto pipeline = PipelineBuilder{}
+        .shader(*shader)
+        .vertexInput(bindings, attributes)
+        .topology(VK_PRIMITIVE_TOPOLOGY_LINE_LIST)
+        .cullMode(VK_CULL_MODE_NONE)
+        .depth(true, false, VK_COMPARE_OP_LESS_OR_EQUAL)
+        .deptBias(false)
+        .alphablend(false)
+        .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
+        .depthFormat(m_depthformat)
+        .descriptorSetLayouts(layouts)
+        .build(*m_device);
+        if (!pipeline) {
+            LS_LOG_VK_ERROR(m_consolelogger, pipeline.error());
+            return;
+        }
+        m_debugpipeline = std::move(pipeline.value());
     }
 
 } // namespace Lumos

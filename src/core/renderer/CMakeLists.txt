@@ -18,6 +18,8 @@ target_sources(lumos_core
         sampler.h
         sampler.cpp
         primitives.h
+        debugdraw.h
+        debugdraw.cpp
         # vertex.h
 )
 

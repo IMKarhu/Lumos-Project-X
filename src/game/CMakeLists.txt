@@ -5,6 +5,10 @@ add_executable(game
     gamecomponents.h
     gameplaysystems.h
     gameplaysystems.cpp
+    collisiongrid.h
+    collisiongrid.cpp
+    pathfinding.h
+    pathfinding.cpp
 )
 
 target_link_libraries(game

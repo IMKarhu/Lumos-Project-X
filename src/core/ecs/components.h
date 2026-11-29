@@ -39,6 +39,7 @@ namespace Lumos
     struct CubeMesh
     {
         glm::vec4 color{1.0f};
+        float emissive = 0.0f; // 0 = lit normally, 1 = full color regardless of lighting
     };
 
     struct Sprite

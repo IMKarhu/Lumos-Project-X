@@ -1,36 +1,28 @@
+#include "camera.slang"
+
 struct VSInput {
-    float3 position;
-    float3 color;
+    [[vk::location(0)]] float3 position;
+    [[vk::location(1)]] float3 color;
 };
 
-struct UniformBuffer {
-    float4x4 projview;
-};
-[[vk::binding(0, 0)]] ConstantBuffer<UniformBuffer> ubo;
-
-struct Push
-{
-    float4x4 model;
-};
-
-[[vk::push_constant]] Push pushconstant;
+[[vk::binding(0, 0)]] ConstantBuffer<Camera> m_camera;
 
 struct VertexOutput {
     float4 position : SV_Position;
-    float3 color;
+    float3 color : COLOR0;
 };
 
 [shader("vertex")]
 VertexOutput vertMain(VSInput input)
 {
     VertexOutput output;
-    output.position = mul(ubo.projview, mul(pushconstant.model, float4(input.position, 1.0)));
+    output.position = mul(m_camera.viewproj, float4(input.position, 1.0));
     output.color = input.color;
     return output;
 }
 
 [shader("fragment")]
-float4 fragMain(VertexOutput invert)
+float4 fragMain(VertexOutput input) : SV_Target0
 {
-    return float4(invert.color, 1.0);
+    return float4(input.color, 1.0);
 }

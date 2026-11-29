@@ -79,6 +79,7 @@ namespace Lumos
         void recreateSwapchain();
         void createCubeMesh();
         void createCubePipeline();
+        void createDebugPipeline();
         std::unique_ptr<Buffer> createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
         void copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size);
         //temp
@@ -95,6 +96,7 @@ namespace Lumos
         uint32_t m_imageindex = 0;
         static constexpr uint32_t MAXENTITIES = 10000;
         static constexpr uint32_t MAXMESHINSTANCES = 10000;
+        static constexpr uint32_t MAXDEBUGVERTICES = 65536;
 
         //current frame data
         struct FrameData
@@ -105,6 +107,7 @@ namespace Lumos
             std::unique_ptr<Buffer> camerabuffer;
             std::unique_ptr<Buffer> entitybuffer;
             std::unique_ptr<Buffer> meshinstancebuffer;
+            std::unique_ptr<Buffer> debugvertexbuffer;
         };
         std::vector<VkSemaphore> m_renderfinishedsemaphore;
         std::vector<FrameData> m_framedata;
@@ -140,6 +143,8 @@ namespace Lumos
         std::unique_ptr<Buffer> m_cubeindexbuffer;
         uint32_t m_cubeindexcount = 0;
         std::unique_ptr<GraphicsPipeline> m_cubepipeline;
+        std::unique_ptr<GraphicsPipeline> m_debugpipeline;
+        uint32_t m_debugvertexcount = 0;
 
     };
 } //namespace Lumos

@@ -98,6 +98,11 @@ namespace Lumos
         m_resizecallback = std::move(callback);
     }
 
+    void Window::windowSize(int& width, int& height) const
+    {
+        glfwGetWindowSize(m_window, &width, &height);
+    }
+
     void Window::setEventBus(EventBus* eventbus)
     {
         m_eventbus = eventbus;

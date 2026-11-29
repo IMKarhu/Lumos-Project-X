@@ -50,6 +50,7 @@ namespace Lumos
     {
         glm::mat4 model{1.0f};
         glm::vec4 color{1.0f};
+        float emissive = 0.0f;
     };
 
     // per-instance GPU data, must match MeshInstance in shader
@@ -58,6 +59,13 @@ namespace Lumos
         glm::mat4 model{1.0f};
         glm::mat4 normalmatrix{1.0f};
         glm::vec4 color{1.0f};
+        glm::vec4 params{0.0f}; // x = emissive
+    };
+
+    struct DebugVertex
+    {
+        glm::vec3 position{0.0f};
+        glm::vec3 color{1.0f};
     };
 
     struct RenderData
@@ -65,6 +73,7 @@ namespace Lumos
         CameraData cameradata;
         std::vector<RenderObject> renderobjects;
         std::vector<MeshInstance> cubes;
+        std::vector<DebugVertex> debuglines;
     };
 
     struct ObjectPushConstant

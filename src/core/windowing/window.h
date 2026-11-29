@@ -29,6 +29,8 @@ namespace Lumos
             void setWindowTitle(const std::string& title);
             void setWindowShouldClose(bool close);
             void windowDimensions(int& width, int& height);
+            // in screen coordinates, the same space as cursor positions
+            void windowSize(int& width, int& height) const;
             void setResizeCallback(std::function<void(int, int)> callback);
             void setEventBus(EventBus* eventbus);
         private:
