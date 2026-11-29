@@ -6,6 +6,7 @@
 #include "rendererconfig.h"
 #include "renderdata.h"
 #include "engine/logging.h"
+#include "vkunique.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -68,13 +69,13 @@ namespace Lumos
         VkCommandBuffer currentCommandBuffer() const;
         VkCommandBuffer beginSingleTimeCommands();
         void endSingleTimeCommands(VkCommandBuffer cmdbuf);
-        void createCommandPools();
+        VkResult createCommandPools();
         void createCommandBuffers();
-        void createSyncObjects();
+        [[nodiscard]] VkResult createSyncObjects();
         void createCameraBuffers();
-        void createCameraSetLayout();
-        void createDescriptorPool();
-        void allocateCameraDescriptors();
+        [[nodiscard]] VkResult createCameraSetLayout();
+        VkResult createDescriptorPool();
+        bool allocateCameraDescriptors();
         void updateCameraSets();
         void recreateSwapchain();
         void createCubeMesh();
@@ -102,16 +103,16 @@ namespace Lumos
         struct FrameData
         {
             VkCommandBuffer cmdbuf = VK_NULL_HANDLE;
-            VkSemaphore imageavailablesemaphore = VK_NULL_HANDLE;
-            VkFence inflightfence = VK_NULL_HANDLE;
+            UniqueSemaphore imageavailablesemaphore;
+            UniqueFence inflightfence;
             std::unique_ptr<Buffer> camerabuffer;
             std::unique_ptr<Buffer> entitybuffer;
             std::unique_ptr<Buffer> meshinstancebuffer;
             std::unique_ptr<Buffer> debugvertexbuffer;
         };
-        std::vector<VkSemaphore> m_renderfinishedsemaphore;
+        std::vector<UniqueSemaphore> m_renderfinishedsemaphore;
         std::vector<FrameData> m_framedata;
-        VkCommandPool m_commandpool = VK_NULL_HANDLE;
+        UniqueCommandPool m_commandpool;
 
         struct CameraUBO
         {
@@ -121,16 +122,16 @@ namespace Lumos
             glm::mat4 invviewproj = glm::mat4(1.0f);
             glm::vec4 position;
         };
-        VkDescriptorSetLayout m_camerasetlayout = VK_NULL_HANDLE;
-        VkDescriptorPool m_descriptorpool = VK_NULL_HANDLE;
+        UniqueDescriptorSetLayout m_camerasetlayout;
+        UniqueDescriptorPool m_descriptorpool;
         std::vector<VkDescriptorSet> m_camerasets;
         std::unique_ptr<GraphicsPipeline> m_defaultpipeline;
 
-        VkDescriptorSetLayout m_entitysetlayout = VK_NULL_HANDLE;
+        UniqueDescriptorSetLayout m_entitysetlayout;
         std::vector<VkDescriptorSet> m_entityset;
         std::vector<VkDescriptorSet> m_meshinstancesets; // same layout as m_entitysetlayout (one storage buffer)
 
-        VkDescriptorSetLayout m_texturelayout = VK_NULL_HANDLE;
+        UniqueDescriptorSetLayout m_texturelayout;
         VkDescriptorSet m_textureset;
 
         std::unique_ptr<GraphicsPipeline> m_grid2dpipeline;

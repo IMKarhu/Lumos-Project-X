@@ -29,7 +29,7 @@ namespace Lumos
             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
         };
 
-        VK_CHECK(vkCreateImage(m_device->device(), &imageinfo, nullptr, &m_image));
+        VkCheck(vkCreateImage(m_device->device(), &imageinfo, nullptr, &m_image));
 
         VkMemoryRequirements memrequirements;
         vkGetImageMemoryRequirements(m_device->device(), m_image, &memrequirements);
@@ -38,7 +38,7 @@ namespace Lumos
             .allocationSize = memrequirements.size,
             .memoryTypeIndex = m_device->findMemoryType(memrequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
         };
-        VK_CHECK(vkAllocateMemory(m_device->device(), &alloinfo, nullptr, &m_memory));
+        VkCheck(vkAllocateMemory(m_device->device(), &alloinfo, nullptr, &m_memory));
         vkBindImageMemory(m_device->device(), m_image, m_memory, 0);
 
         //image view
@@ -62,7 +62,7 @@ namespace Lumos
             }
         };
         
-        VK_CHECK(vkCreateImageView(m_device->device(), &imageviewinfo, nullptr, &m_imageview));
+        VkCheck(vkCreateImageView(m_device->device(), &imageviewinfo, nullptr, &m_imageview));
     }
 
     Image::~Image()

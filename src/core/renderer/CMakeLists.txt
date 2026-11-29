@@ -20,7 +20,8 @@ target_sources(lumos_core
         primitives.h
         debugdraw.h
         debugdraw.cpp
-        # vertex.h
+        vkunique.h
+        vkunique.cpp
 )
 
 

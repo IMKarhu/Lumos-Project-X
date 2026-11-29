@@ -1,18 +1,18 @@
 #pragma once
 #include <print>
-#include "engine/logging.h"
+#include <source_location>
 #include "vulkan/vk_enum_string_helper.h"
 
 namespace Lumos
 {
-#define VK_CHECK(x) errorStatus(x)
-    inline static bool errorStatus(VkResult result)
+// #define VK_CHECK(x) VkCheck((x), #x)
+
+    inline bool VkCheck(VkResult result, std::source_location location = std::source_location::current())
     {
         if (result != VK_SUCCESS)
         {
-            ConsoleLogger logger;
-            std::string message = std::format("Vulkan error: {}",string_VkResult(result));
-            LS_LOG_ERROR(logger, message);
+            std::println("{}:{} ({}): {}", location.file_name(), location.line(),
+                    location.function_name(), string_VkResult(result));
             return false;
         }
         return true;

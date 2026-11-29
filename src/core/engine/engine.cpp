@@ -18,6 +18,7 @@ namespace Lumos
             // and otherwise we always return true
             if (!m_window->initWindow(width, height, name)) {
                 m_initialized = false;
+                return;
             } else {
                 m_window->setWindowTitle(name);
                 m_window->setResizeCallback([this](int width, int height) {
@@ -33,6 +34,10 @@ namespace Lumos
                 .validationlayers = true
             };
             m_renderer = std::make_unique<Renderer>(*m_window, config);
+            if (!m_renderer->initialized()) {
+                m_initialized = false;
+                return;
+            }
 
             m_resourcemanager = std::make_unique<ResourceManager>(*m_renderer);
             Lumos::AtlasDescription desc;

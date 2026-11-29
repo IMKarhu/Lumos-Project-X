@@ -99,11 +99,11 @@ namespace Lumos
         swapinfo.clipped = VK_TRUE;
         swapinfo.oldSwapchain = oldswapchain;
         
-        VK_CHECK(vkCreateSwapchainKHR(m_device.device(), &swapinfo, nullptr, &m_swapchain));
+        VkCheck(vkCreateSwapchainKHR(m_device.device(), &swapinfo, nullptr, &m_swapchain));
         
-        VK_CHECK(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, nullptr));
+        VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, nullptr));
         m_swapchainimages.resize(imagecount);
-        VK_CHECK(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, m_swapchainimages.data()));
+        VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, m_swapchainimages.data()));
         m_swapchainimageformat = surfaceformat.format;
         m_swapchainextent = extent;
     }
@@ -136,7 +136,7 @@ namespace Lumos
                 }
             };
             
-            VK_CHECK(vkCreateImageView(m_device.device(), &imageviewinfo, nullptr, &m_swapchainimageviews[i]));
+            VkCheck(vkCreateImageView(m_device.device(), &imageviewinfo, nullptr, &m_swapchainimageviews[i]));
         }
     }
 

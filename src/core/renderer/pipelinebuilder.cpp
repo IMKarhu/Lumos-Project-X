@@ -34,7 +34,7 @@ namespace Lumos
             return std::unexpected(VK_ERROR_INITIALIZATION_FAILED);
         }
         ScopedModule scopedmodule{device.device()};
-        VK_CHECK(shaderModule(device.device(), m_shader, scopedmodule.m_module));
+        VkCheck(shaderModule(device.device(), m_shader, scopedmodule.m_module));
 
         VkPipelineShaderStageCreateInfo vertexShaderStageCI {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -161,7 +161,7 @@ namespace Lumos
             .pPushConstantRanges = m_pushranges.data()
         };
         VkPipelineLayout layout = VK_NULL_HANDLE;
-        if(!VK_CHECK(vkCreatePipelineLayout(device.device(), &info, nullptr, &layout))) {
+        if(!VkCheck(vkCreatePipelineLayout(device.device(), &info, nullptr, &layout))) {
             //returning VK_NOT_READY definitely isnt correct, but since VK_CHECK already logs
             //the error value I have no idea what to return here.
             //should probably look into making this actually return the correct value
@@ -190,7 +190,7 @@ namespace Lumos
         };
 
         VkPipeline pipeline = VK_NULL_HANDLE;
-        if(!VK_CHECK(vkCreateGraphicsPipelines(device.device(), cache, 1, &pipelineinfo, nullptr, &pipeline))) {
+        if(!VkCheck(vkCreateGraphicsPipelines(device.device(), cache, 1, &pipelineinfo, nullptr, &pipeline))) {
             vkDestroyPipelineLayout(device.device(), layout, nullptr);
             //same thing than in layout
             return std::unexpected(VK_NOT_READY);

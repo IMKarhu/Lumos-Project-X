@@ -29,6 +29,7 @@ namespace Lumos
         m_device = std::make_unique<Device>(window, config);
         if (!m_device->initialized()) {
             m_initialized = false;
+            return;
         }
         m_swapchain = std::make_unique<SwapChain>(*m_device, window, config);
         m_depthformat = m_device->depthformat();
@@ -40,22 +41,52 @@ namespace Lumos
                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                 VK_IMAGE_ASPECT_DEPTH_BIT);
 
-        createCommandPools();
+        if (!VkCheck(createCommandPools())) {
+            m_initialized = false;
+            return;
+        }
+
+        /*
+         * these can fail as well.
+         * come up with a something to handle it
+         */
         createCommandBuffers();
-        createSyncObjects();
+        if (!VkCheck(createSyncObjects())) {
+            m_initialized = false;
+            return;
+        }
+
+        /*
+         * no error check in buffer creation yet
+         * will need to make them as some point
+         */
         createCameraBuffers();
-        createCameraSetLayout();
-        createDescriptorPool();
-        allocateCameraDescriptors();
+        if (!VkCheck(createCameraSetLayout())) {
+            m_initialized = false;
+            return;
+        }
+
+        if (!VkCheck(createDescriptorPool())) {
+            m_initialized = false;
+            return;
+        }
+
+        if (!allocateCameraDescriptors()) {
+            m_initialized = false;
+            return;
+        }
+
         updateCameraSets();
         const std::array descriptorlayouts {
-            m_camerasetlayout,
-            m_entitysetlayout,
-            m_texturelayout
+            m_camerasetlayout.handle(),
+            m_entitysetlayout.handle(),
+            m_texturelayout.handle()
         };
         auto buffer = readShaderFile("shaders/sprite.spv");
         if (!buffer) {
             LS_LOG_ERROR(m_consolelogger, "shaders/sprite.spv: buffer is null ");
+            m_initialized = false;
+            return;
         }
         auto defaultp = PipelineBuilder{}
         .shader(*buffer)
@@ -71,17 +102,21 @@ namespace Lumos
         if (!defaultp) {
             ConsoleLogger logger;
             LS_LOG_VK_ERROR(logger, defaultp.error());
+            m_initialized = false;
+            return;
         } else {
             m_defaultpipeline = std::move(defaultp.value());
         }
 
         //grid
         const std::array gridlayouts {
-            m_camerasetlayout,
+            m_camerasetlayout.handle(),
         };
         auto gridbuffer = readShaderFile("shaders/grid2d.spv");
         if (!gridbuffer) {
             LS_LOG_ERROR(m_consolelogger, "shaders/grid2d.spv: buffer is null");
+            m_initialized = false;
+            return;
         }
         auto gridbuilder = PipelineBuilder{}
         .shader(*gridbuffer)
@@ -98,7 +133,6 @@ namespace Lumos
             m_initialized = false;
         } else {
             m_grid2dpipeline = std::move(gridbuilder.value());
-            m_initialized = true;
         }
         createCubeMesh();
         createCubePipeline();
@@ -113,20 +147,6 @@ namespace Lumos
 
     void Renderer::cleanup()
     {
-        vkDestroyDescriptorPool(m_device->device(), m_descriptorpool, nullptr);
-        for (size_t i = 0; i < m_framedata.size(); ++i) {
-            vkDestroySemaphore(m_device->device(), m_framedata[i].imageavailablesemaphore, nullptr);
-            vkDestroyFence(m_device->device(), m_framedata[i].inflightfence, nullptr);
-        }
-        for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-            vkDestroySemaphore(m_device->device(), m_renderfinishedsemaphore[i], nullptr);
-        }
-
-        vkDestroyDescriptorSetLayout(m_device->device(), m_camerasetlayout, nullptr);
-        vkDestroyDescriptorSetLayout(m_device->device(), m_entitysetlayout, nullptr);
-        vkDestroyDescriptorSetLayout(m_device->device(), m_texturelayout, nullptr);
-
-        vkDestroyCommandPool(m_device->device(), m_commandpool, nullptr);
     }
 
     void Renderer::setTexture(const Image& image, const Sampler& sampler)
@@ -287,11 +307,11 @@ namespace Lumos
     bool Renderer::beginFrame()
     {
         auto& frame = m_framedata[m_frameindex];
-        VK_CHECK(vkWaitForFences(m_device->device(), 1, &frame.inflightfence, VK_TRUE, UINT64_MAX));
+        VkCheck(vkWaitForFences(m_device->device(), 1, frame.inflightfence.handlePtr(), VK_TRUE, UINT64_MAX));
         VkResult result = vkAcquireNextImageKHR(m_device->device(),
                                                 m_swapchain->swapchain(),
                                                 UINT64_MAX,
-                                                frame.imageavailablesemaphore,
+                                                frame.imageavailablesemaphore.handle(),
                                                 VK_NULL_HANDLE,
                                                 &m_imageindex);
         if (result == VK_ERROR_OUT_OF_DATE_KHR)
@@ -305,11 +325,11 @@ namespace Lumos
             throw std::runtime_error("Failed to get swapchain image!\n");
         }
 
-        VK_CHECK(vkResetCommandBuffer(frame.cmdbuf, 0));
+        VkCheck(vkResetCommandBuffer(frame.cmdbuf, 0));
         VkCommandBufferBeginInfo info{};
         info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        VK_CHECK(vkBeginCommandBuffer(frame.cmdbuf, &info));
+        VkCheck(vkBeginCommandBuffer(frame.cmdbuf, &info));
         m_framestarted = true;
         return true;
     }
@@ -317,25 +337,25 @@ namespace Lumos
     void Renderer::endFrame()
     {
         auto& frame = m_framedata[m_frameindex];
-        VK_CHECK(vkEndCommandBuffer(frame.cmdbuf));
+        VkCheck(vkEndCommandBuffer(frame.cmdbuf));
 
         VkSubmitInfo submitinfo{};
         submitinfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 
-        VkSemaphore waitSemaphores[] = { frame.imageavailablesemaphore };
+        VkSemaphore waitSemaphores[] = { frame.imageavailablesemaphore.handle() };
         VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
         submitinfo.waitSemaphoreCount = 1;
         submitinfo.pWaitSemaphores = waitSemaphores;
         submitinfo.pWaitDstStageMask = waitStages;
         submitinfo.commandBufferCount = 1;
         submitinfo.pCommandBuffers = &frame.cmdbuf;
-        VkSemaphore signalSemaphores[] = { m_renderfinishedsemaphore[m_imageindex] };
+        VkSemaphore signalSemaphores[] = { m_renderfinishedsemaphore[m_imageindex].handle() };
         submitinfo.signalSemaphoreCount = 1;
         submitinfo.pSignalSemaphores = signalSemaphores;
 
-        VK_CHECK(vkResetFences(m_device->device(), 1, &frame.inflightfence));
+        VkCheck(vkResetFences(m_device->device(), 1, frame.inflightfence.handlePtr()));
 
-        VK_CHECK(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, frame.inflightfence));
+        VkCheck(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, frame.inflightfence.handle()));
 
         VkPresentInfoKHR presentinfo{};
         presentinfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -639,18 +659,18 @@ namespace Lumos
     {
         VkCommandBufferAllocateInfo allocinfo {
             .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-            .commandPool = m_commandpool,
+            .commandPool = m_commandpool.handle(),
             .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
             .commandBufferCount = 1
         };
         VkCommandBuffer cmdbuffer;
-        VK_CHECK(vkAllocateCommandBuffers(m_device->device(), &allocinfo, &cmdbuffer));
+        VkCheck(vkAllocateCommandBuffers(m_device->device(), &allocinfo, &cmdbuffer));
 
         VkCommandBufferBeginInfo begininfo {
             .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
             .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
         };
-        VK_CHECK(vkBeginCommandBuffer(cmdbuffer, &begininfo));
+        VkCheck(vkBeginCommandBuffer(cmdbuffer, &begininfo));
 
         return cmdbuffer;
     }
@@ -664,22 +684,26 @@ namespace Lumos
             .pCommandBuffers = &cmdbuf
         };
 
-        VK_CHECK(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, VK_NULL_HANDLE));
-        VK_CHECK(vkQueueWaitIdle(m_device->graphicsQueue()));
+        VkCheck(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, VK_NULL_HANDLE));
+        VkCheck(vkQueueWaitIdle(m_device->graphicsQueue()));
 
-        vkFreeCommandBuffers(m_device->device(), m_commandpool, 1, &cmdbuf);
+        vkFreeCommandBuffers(m_device->device(), m_commandpool.handle(), 1, &cmdbuf);
     }
 
     
-    void Renderer::createCommandPools() 
+    VkResult Renderer::createCommandPools() 
     {
         auto indices = m_device->findQueueFamilies(m_device->pdevice());
         VkCommandPoolCreateInfo poolinfo{};
         poolinfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
         poolinfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         poolinfo.queueFamilyIndex = indices.graphicsFamily.value();
-        VK_CHECK(vkCreateCommandPool(m_device->device(), &poolinfo, nullptr, &m_commandpool));
-
+        auto pool = createUnique<vkDestroyCommandPool>(m_device->device(), vkCreateCommandPool, poolinfo);
+        if (!pool) {
+            return std::unexpected(pool.error()).error();
+        }
+        m_commandpool = std::move(*pool);
+        return VK_SUCCESS;
     }
 
     void Renderer::createCommandBuffers() 
@@ -689,14 +713,14 @@ namespace Lumos
         for (auto& data : m_framedata) {
             VkCommandBufferAllocateInfo allocinfo{};
             allocinfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-            allocinfo.commandPool = m_commandpool;
+            allocinfo.commandPool = m_commandpool.handle();
             allocinfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
             allocinfo.commandBufferCount = 1;
-            VK_CHECK(vkAllocateCommandBuffers(m_device->device(), &allocinfo, &data.cmdbuf));
+            VkCheck(vkAllocateCommandBuffers(m_device->device(), &allocinfo, &data.cmdbuf));
         }
     }
 
-    void Renderer::createSyncObjects()
+    VkResult Renderer::createSyncObjects()
     {
         VkSemaphoreCreateInfo semaphoreinfo{};
         semaphoreinfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
@@ -704,13 +728,27 @@ namespace Lumos
         fenceinfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fenceinfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         for (auto& data : m_framedata) {
-            VK_CHECK(vkCreateSemaphore(m_device->device(), &semaphoreinfo, nullptr, &data.imageavailablesemaphore));
-            VK_CHECK(vkCreateFence(m_device->device(), &fenceinfo, nullptr, &data.inflightfence));
+            auto semaphore = createUnique<vkDestroySemaphore>(m_device->device(), vkCreateSemaphore, semaphoreinfo);
+            if (!semaphore) {
+                return std::unexpected(semaphore.error()).error();
+            }
+            data.imageavailablesemaphore = std::move(*semaphore);
+
+            auto fence = createUnique<vkDestroyFence>(m_device->device(), vkCreateFence, fenceinfo);
+            if (!fence) {
+                return std::unexpected(semaphore.error()).error();
+            }
+            data.inflightfence = std::move(*fence);
         }
         m_renderfinishedsemaphore.resize(m_swapchain->images().size());
         for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-            VK_CHECK(vkCreateSemaphore(m_device->device(), &semaphoreinfo, nullptr, &m_renderfinishedsemaphore[i]));
+            auto semaphore = createUnique<vkDestroySemaphore>(m_device->device(), vkCreateSemaphore, semaphoreinfo);
+            if (!semaphore) {
+                return std::unexpected(semaphore.error()).error();
+            }
+            m_renderfinishedsemaphore[i] = std::move(*semaphore);
         }
+        return VK_SUCCESS;
     }
 
     void Renderer::createCameraBuffers()
@@ -736,7 +774,7 @@ namespace Lumos
         }
     }
 
-    void Renderer::createCameraSetLayout()
+    VkResult Renderer::createCameraSetLayout()
     {
         VkDescriptorSetLayoutBinding binding{
             .binding = 0,
@@ -751,7 +789,11 @@ namespace Lumos
             .pBindings = &binding
         };
 
-        VK_CHECK(vkCreateDescriptorSetLayout(m_device->device(), &info, nullptr, &m_camerasetlayout));
+        auto cameralayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, info);
+        if (!cameralayout) {
+            return std::unexpected(cameralayout.error()).error();
+        }
+        m_camerasetlayout = std::move(*cameralayout);
 
         VkDescriptorSetLayoutBinding storagebinding {
             .binding = 0,
@@ -765,7 +807,11 @@ namespace Lumos
             .bindingCount = 1,
             .pBindings = &storagebinding
         };
-        VK_CHECK(vkCreateDescriptorSetLayout(m_device->device(), &storageinfo, nullptr, &m_entitysetlayout));
+        auto entlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, storageinfo);
+        if (!entlayout) {
+            return std::unexpected(cameralayout.error()).error();
+        }
+        m_entitysetlayout = std::move(*entlayout);
 
         VkDescriptorSetLayoutBinding texturebinding {
             .binding = 0,
@@ -791,7 +837,12 @@ namespace Lumos
             .bindingCount = static_cast<uint32_t>(bindings.size()),
             .pBindings = bindings.data()
         };
-        VK_CHECK(vkCreateDescriptorSetLayout(m_device->device(), &texturesamplerinfo, nullptr, &m_texturelayout));
+        auto texlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, texturesamplerinfo);
+        if (!texlayout) {
+            return std::unexpected(cameralayout.error()).error();
+        }
+        m_texturelayout = std::move(*texlayout);
+        return VK_SUCCESS;
     }
 
     void Renderer::updateCameraSets()
@@ -861,7 +912,7 @@ namespace Lumos
             m_window.windowDimensions(width, height);
         }
 
-        VK_CHECK(vkDeviceWaitIdle(m_device->device()));
+        VkCheck(vkDeviceWaitIdle(m_device->device()));
         auto replacement = std::make_unique<SwapChain>(*m_device, m_window, m_config, m_swapchain->swapchain());
         m_swapchain = std::move(replacement);
         auto depthimage = std::make_unique<Image>(*m_device,
@@ -877,20 +928,24 @@ namespace Lumos
         // destroy and recreate semaphores as well which depend on swapchain image count.
         if (m_swapchain->images().size() != m_renderfinishedsemaphore.size()) {
             for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-                vkDestroySemaphore(m_device->device(), m_renderfinishedsemaphore[i], nullptr);
+                m_renderfinishedsemaphore[i].reset();
             }
             m_renderfinishedsemaphore.resize(m_swapchain->images().size());
             VkSemaphoreCreateInfo info {
                 .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
             };
             for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-                VK_CHECK(vkCreateSemaphore(m_device->device(), &info, nullptr, &m_renderfinishedsemaphore[i]));
+                auto semaphore = createUnique<vkDestroySemaphore>(m_device->device(), vkCreateSemaphore, info);
+                if (!semaphore) {
+                    // return std::unexpected(semaphore.error());
+                }
+                m_renderfinishedsemaphore[i] = std::move(*semaphore);
             }
         }
         m_framebufferresized = false;
     }
 
-    void Renderer::createDescriptorPool()
+    VkResult Renderer::createDescriptorPool()
     {
         std::array<VkDescriptorPoolSize, 4> poolsizes{};
         poolsizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -909,52 +964,65 @@ namespace Lumos
             .pPoolSizes = poolsizes.data()
         };
 
-        VK_CHECK(vkCreateDescriptorPool(m_device->device(), &poolinfo, nullptr, &m_descriptorpool));
+        auto pool = createUnique<vkDestroyDescriptorPool>(m_device->device(), vkCreateDescriptorPool, poolinfo);
+        if (!pool) {
+            return std::unexpected(pool.error()).error();
+        }
+        m_descriptorpool = std::move(*pool);
+        return VK_SUCCESS;
     }
 
-    void Renderer::allocateCameraDescriptors()
+    bool Renderer::allocateCameraDescriptors()
     {
-        std::vector<VkDescriptorSetLayout> layouts(m_framedata.size(), m_camerasetlayout);
+        std::vector<VkDescriptorSetLayout> layouts(m_framedata.size(), m_camerasetlayout.handle());
         m_camerasets.resize(m_framedata.size());
         VkDescriptorSetAllocateInfo allocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = m_descriptorpool,
+            .descriptorPool = m_descriptorpool.handle(),
             .descriptorSetCount = static_cast<uint32_t>(m_camerasets.size()),
             .pSetLayouts = layouts.data()
         };
-        VK_CHECK(vkAllocateDescriptorSets(m_device->device(), &allocinfo, m_camerasets.data()));
+        if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &allocinfo, m_camerasets.data()))) {
+            return false;
+        }
 
-        std::vector<VkDescriptorSetLayout> entitylayouts(m_framedata.size(), m_entitysetlayout);
+        std::vector<VkDescriptorSetLayout> entitylayouts(m_framedata.size(), m_entitysetlayout.handle());
         m_entityset.resize(m_framedata.size());
         VkDescriptorSetAllocateInfo entityallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = m_descriptorpool,
+            .descriptorPool = m_descriptorpool.handle(),
             .descriptorSetCount = static_cast<uint32_t>(m_entityset.size()),
             .pSetLayouts = entitylayouts.data()
         };
-        VK_CHECK(vkAllocateDescriptorSets(m_device->device(), &entityallocinfo, m_entityset.data()));
+        if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &entityallocinfo, m_entityset.data()))) {
+            return false;
+        }
 
         m_meshinstancesets.resize(m_framedata.size());
         VkDescriptorSetAllocateInfo meshallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = m_descriptorpool,
+            .descriptorPool = m_descriptorpool.handle(),
             .descriptorSetCount = static_cast<uint32_t>(m_meshinstancesets.size()),
             .pSetLayouts = entitylayouts.data()
         };
-        VK_CHECK(vkAllocateDescriptorSets(m_device->device(), &meshallocinfo, m_meshinstancesets.data()));
+        if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &meshallocinfo, m_meshinstancesets.data()))) {
+            return false;
+        }
 
         VkDescriptorSetAllocateInfo textureallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = m_descriptorpool,
+            .descriptorPool = m_descriptorpool.handle(),
             .descriptorSetCount = 1,
-            .pSetLayouts = &m_texturelayout
+            .pSetLayouts = m_texturelayout.handlePtr()
         };
-        VK_CHECK(vkAllocateDescriptorSets(m_device->device(), &textureallocinfo, &m_textureset));
+        if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &textureallocinfo, &m_textureset))) {
+            return false;
+        }
+        return true;
     }
 
     void Renderer::updateTextureDescriptor(VkImageView imageview, VkSampler sampler)
     {
-        // std::println("update texture set");
         VkDescriptorImageInfo imageinfo {
             .imageView = imageview,
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
@@ -1023,8 +1091,8 @@ namespace Lumos
             return;
         }
         const std::array layouts {
-            m_camerasetlayout,
-            m_entitysetlayout // set 1: one storage buffer with the instances
+            m_camerasetlayout.handle(),
+            m_entitysetlayout.handle() // set 1: one storage buffer with the instances
         };
         const std::array bindings {
             Vertex::bindingDescription(0, VK_VERTEX_INPUT_RATE_VERTEX)
@@ -1059,7 +1127,7 @@ namespace Lumos
             return;
         }
         const std::array layouts {
-            m_camerasetlayout
+            m_camerasetlayout.handle()
         };
         const std::array bindings {
             VkVertexInputBindingDescription {

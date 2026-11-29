@@ -188,24 +188,24 @@ namespace Lumos
     {
         SwapChainSupportDetails details;
 
-        VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pdevice, m_surface, &details.capabilities));
+        VkCheck(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pdevice, m_surface, &details.capabilities));
 
         uint32_t formaCount;
-        VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(pdevice, m_surface, &formaCount, nullptr));
+        VkCheck(vkGetPhysicalDeviceSurfaceFormatsKHR(pdevice, m_surface, &formaCount, nullptr));
 
         if (formaCount != 0)
         {
             details.formats.resize(formaCount);
-            VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(pdevice, m_surface, &formaCount, details.formats.data()));
+            VkCheck(vkGetPhysicalDeviceSurfaceFormatsKHR(pdevice, m_surface, &formaCount, details.formats.data()));
         }
 
         uint32_t presentModeCount;
-        VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(pdevice, m_surface, &presentModeCount, nullptr));
+        VkCheck(vkGetPhysicalDeviceSurfacePresentModesKHR(pdevice, m_surface, &presentModeCount, nullptr));
 
         if (presentModeCount != 0)
         {
             details.presentModes.resize(presentModeCount);
-            VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(pdevice, m_surface, &presentModeCount, details.presentModes.data()));
+            VkCheck(vkGetPhysicalDeviceSurfacePresentModesKHR(pdevice, m_surface, &presentModeCount, details.presentModes.data()));
         }
 
         return details;
@@ -269,7 +269,7 @@ namespace Lumos
             instanceinfo.pNext = nullptr;
         }
 
-        if(!VK_CHECK(vkCreateInstance(&instanceinfo, nullptr, &m_instance))) {
+        if(!VkCheck(vkCreateInstance(&instanceinfo, nullptr, &m_instance))) {
             m_instaninitialized = false;
         }
         m_instaninitialized = true;
@@ -278,7 +278,7 @@ namespace Lumos
 
     bool Device::createSurface()
     {
-        if(!VK_CHECK(glfwCreateWindowSurface(m_instance, m_window.handle(), nullptr, &m_surface))) {
+        if(!VkCheck(glfwCreateWindowSurface(m_instance, m_window.handle(), nullptr, &m_surface))) {
             m_surfaceinitialized = false;
         }
         m_surfaceinitialized = true;
@@ -288,12 +288,12 @@ namespace Lumos
     void Device::pickPhysicalDevice()
     {
         uint32_t count = 0;
-        VK_CHECK(vkEnumeratePhysicalDevices(m_instance, &count, nullptr));
+        VkCheck(vkEnumeratePhysicalDevices(m_instance, &count, nullptr));
         if (count == 0) {
             throw std::runtime_error("Failed to find physical device with vulkan support");
         }
         std::vector<VkPhysicalDevice> pdevices(count);
-        VK_CHECK(vkEnumeratePhysicalDevices(m_instance, &count, pdevices.data()));
+        VkCheck(vkEnumeratePhysicalDevices(m_instance, &count, pdevices.data()));
         for (const auto& device : pdevices) {
             if (deviceSuitable(device)) {
                 m_physicaldevice = device;
@@ -352,7 +352,7 @@ namespace Lumos
             deviceinfo.enabledLayerCount = static_cast<uint32_t>(validationlayers.size());
             deviceinfo.ppEnabledLayerNames = validationlayers.data();
         }
-        VK_CHECK(vkCreateDevice(m_physicaldevice, &deviceinfo, nullptr, &m_device));
+        VkCheck(vkCreateDevice(m_physicaldevice, &deviceinfo, nullptr, &m_device));
         vkGetDeviceQueue(m_device, indices.graphicsFamily.value(), 0, &m_graphicsqueue);
         vkGetDeviceQueue(m_device, indices.presentFamily.value(), 0, &m_presentqueue);
 
@@ -399,9 +399,9 @@ namespace Lumos
     bool Device::checkValidationSupport() const
     {
         uint32_t count;
-        VK_CHECK(vkEnumerateInstanceLayerProperties(&count, nullptr));
+        VkCheck(vkEnumerateInstanceLayerProperties(&count, nullptr));
         std::vector<VkLayerProperties> layers(count);
-        VK_CHECK(vkEnumerateInstanceLayerProperties(&count, layers.data()));
+        VkCheck(vkEnumerateInstanceLayerProperties(&count, layers.data()));
         for (const char* vallayer : validationlayers) {
             bool found = false;
             for (const auto& layer : layers) {
@@ -423,7 +423,7 @@ namespace Lumos
     {
         VkDebugUtilsMessengerCreateInfoEXT debuginfo{};
         populateDebugMessengerCreateInfo(debuginfo);
-        VK_CHECK(debugUtilsMessenger(m_instance, &debuginfo, nullptr, &m_debugmessenger));
+        VkCheck(debugUtilsMessenger(m_instance, &debuginfo, nullptr, &m_debugmessenger));
     }
 
 
@@ -456,138 +456,4 @@ namespace Lumos
         return format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_D24_UNORM_S8_UINT;
     }
 
-
-    // void Device::copyBuffers(Buffer& srcBuffer, Buffer& dstBuffer, VkDeviceSize size)
-    // {
-    //     VkCommandBuffer cmdbuf = beginSingleTimeCommands();
-    //     VkBufferCopy copyregion {
-    //         .srcOffset = 0,
-    //             .dstOffset = 0,
-    //             .size = size
-    //     };
-    //     vkCmdCopyBuffer(cmdbuf, srcBuffer.buffer(), dstBuffer.buffer(), 1, &copyregion);
-    //     endSingleTimeCommands(cmdbuf);
-    // }
-    //
-    // void Device::copyBufferToImage(Buffer& buffer, VkImage image, uint32_t width, uint32_t height)
-    // {
-    //     VkCommandBuffer cmdbuf = beginSingleTimeCommands();
-    //     VkBufferImageCopy region {
-    //         .bufferOffset = 0,
-    //         .bufferRowLength = 0,
-    //         .bufferImageHeight = 0,
-    //         .imageSubresource {
-    //             .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-    //             .mipLevel = 0,
-    //             .baseArrayLayer = 0,
-    //             .layerCount = 1
-    //         },
-    //         .imageOffset = {0, 0, 0},
-    //         .imageExtent = {width, height, 1}
-    //     };
-    //     vkCmdCopyBufferToImage(cmdbuf,
-    //                            buffer.buffer(),
-    //                            image,
-    //                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-    //                            1,
-    //                            &region);
-    //     endSingleTimeCommands(cmdbuf);
-    // }
-    //
-    // void Device::transitionImageLayout(VkImage image,
-    //                                    VkCommandBuffer cmdbuf,
-    //                                    VkImageLayout oldlayout,
-    //                                    VkImageLayout newlayout,
-    //                                    VkPipelineStageFlags2 srcstagemask,
-    //                                    VkPipelineStageFlags2 dststagemask,
-    //                                    VkAccessFlags2 srcaccessmask,
-    //                                    VkAccessFlags2 dstaccessmask,
-    //                                    VkImageAspectFlags aspectflags)
-    // {
-    //     VkImageMemoryBarrier2 barrier {
-    //         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-    //         .srcStageMask = srcstagemask,
-    //         .srcAccessMask = srcaccessmask,
-    //         .dstStageMask = dststagemask,
-    //         .dstAccessMask = dstaccessmask,
-    //         .oldLayout = oldlayout,
-    //         .newLayout = newlayout,
-    //         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-    //         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-    //         .image = image,
-    //         .subresourceRange = {
-    //             .aspectMask = aspectflags,
-    //             .baseMipLevel = 0,
-    //             .levelCount = 1,
-    //             .baseArrayLayer = 0,
-    //             .layerCount = 1
-    //         }
-    //     };
-    //     VkDependencyInfo dependecyinfo {
-    //         .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-    //         .dependencyFlags = {},
-    //         .imageMemoryBarrierCount = 1,
-    //         .pImageMemoryBarriers = &barrier
-    //     };
-    //
-    //     vkCmdPipelineBarrier2(cmdbuf, &dependecyinfo);
-    // }
-    //
-    // void Device::transitionImageLayout2(VkImage image,
-    //                                     VkFormat format,
-    //                                     VkImageLayout oldlayout,
-    //                                     VkImageLayout newlayout)
-    // {
-    //     VkCommandBuffer cmdbuf = beginSingleTimeCommands();
-    //     VkImageMemoryBarrier barrier {
-    //         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-    //         .srcAccessMask = 0,
-    //         .dstAccessMask = 0,
-    //         .oldLayout = oldlayout,
-    //         .newLayout = newlayout,
-    //         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-    //         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-    //         .image = image,
-    //         .subresourceRange {
-    //             .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-    //             .baseMipLevel = 0,
-    //             .levelCount = 1,
-    //             .baseArrayLayer = 0,
-    //             .layerCount = 1,
-    //         },
-    //     };
-    //     VkPipelineStageFlags sourcestage;
-    //     VkPipelineStageFlags destinationstage;
-    //     if (oldlayout == VK_IMAGE_LAYOUT_UNDEFINED &&
-    //         newlayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
-    //         barrier.srcAccessMask = 0;
-    //         barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    //         sourcestage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-    //         destinationstage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    //     } else if (oldlayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL &&
-    //                newlayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
-    //         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    //         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    //
-    //         sourcestage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    //         destinationstage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    //     } else {
-    //         throw std::invalid_argument("unsupported layout transition!");
-    //     }
-    //     vkCmdPipelineBarrier(cmdbuf,
-    //                          sourcestage, destinationstage,
-    //                          0,
-    //                          0, nullptr,
-    //                          0, nullptr,
-    //                          1, &barrier);
-    //     endSingleTimeCommands(cmdbuf);
-    // }
-    //
-    // void Device::setFramebufferResized(bool resized)
-    // {
-    //     m_framebufferresized = resized;
-    // }
-    //
-    //
-    //
 } //namespace Lumos

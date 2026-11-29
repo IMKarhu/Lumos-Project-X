@@ -65,7 +65,7 @@ namespace Lumos
             .borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
             .unnormalizedCoordinates = VK_FALSE
         };
-        VK_CHECK(vkCreateSampler(m_device.device(), &samplerinfo, nullptr, &m_sampler));
+        VkCheck(vkCreateSampler(m_device.device(), &samplerinfo, nullptr, &m_sampler));
     }
 
     Sampler::~Sampler()

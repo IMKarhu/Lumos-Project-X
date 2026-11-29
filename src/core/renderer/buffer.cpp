@@ -17,7 +17,7 @@ namespace Lumos
             .usage = usageflags,
             .sharingMode = VK_SHARING_MODE_EXCLUSIVE
         };
-        VK_CHECK(vkCreateBuffer(m_device->device(), &bufferinfo, nullptr, &m_buffer));
+        VkCheck(vkCreateBuffer(m_device->device(), &bufferinfo, nullptr, &m_buffer));
 
         VkMemoryRequirements memrequirements;
         vkGetBufferMemoryRequirements(m_device->device(), m_buffer, &memrequirements);
@@ -36,8 +36,8 @@ namespace Lumos
         std::println("------------------INFORMATION END------------------");
 
         
-        VK_CHECK(vkAllocateMemory(m_device->device(), &allocinfo, nullptr, &m_buffermemory));
-        VK_CHECK(vkBindBufferMemory(m_device->device(), m_buffer, m_buffermemory, 0));
+        VkCheck(vkAllocateMemory(m_device->device(), &allocinfo, nullptr, &m_buffermemory));
+        VkCheck(vkBindBufferMemory(m_device->device(), m_buffer, m_buffermemory, 0));
     }
 
     Buffer::~Buffer()
@@ -64,7 +64,7 @@ namespace Lumos
 
     void* Buffer::map()
     {
-        VK_CHECK(vkMapMemory(m_device->device(), m_buffermemory, 0, m_size, 0, &m_mappeddata));
+        VkCheck(vkMapMemory(m_device->device(), m_buffermemory, 0, m_size, 0, &m_mappeddata));
         return m_mappeddata;
     }
 
