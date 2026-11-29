@@ -45,7 +45,6 @@ buildvs/
 .cache
 compile_commands.json
 textures/
-pictures/
 testjsons/
 .vs
 clicommands.txt
