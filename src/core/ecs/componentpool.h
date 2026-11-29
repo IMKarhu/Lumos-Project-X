@@ -15,6 +15,7 @@ namespace ECS {
             virtual ~IComponentPool() = default;
             virtual size_t size() const = 0;
             virtual Entity getEntity(size_t index) = 0;
+            virtual void removeEntity(Entity ent) = 0;
         private:
     };
 
@@ -59,6 +60,8 @@ namespace ECS {
                 m_entities.pop_back();
                 m_entityToIndex.erase(ent);
             }
+
+            void removeEntity(Entity ent) override { remove(ent); }
 
             inline bool has(Entity ent) const {
                 return m_entityToIndex.contains(ent);

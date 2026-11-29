@@ -4,6 +4,8 @@
 #include <memory>
 #include <typeindex>
 #include <string>
+#include <algorithm>
+#include <cassert>
 
 class Ecs
 {
@@ -24,6 +26,36 @@ public:
     size_t getNumOfAllEntities() const
     {
         return m_entities.size();
+    }
+
+    bool isAlive(Entity ent) const
+    {
+        return std::find(m_entities.begin(), m_entities.end(), ent) != m_entities.end();
+    }
+
+    // safe while iterating views; the entity is removed in flushDestroyed()
+    void queueDestroy(Entity ent)
+    {
+        if (std::find(m_pendingdestroy.begin(), m_pendingdestroy.end(), ent) == m_pendingdestroy.end()) {
+            m_pendingdestroy.push_back(ent);
+        }
+    }
+
+    void flushDestroyed()
+    {
+        for (Entity ent : m_pendingdestroy) {
+            destroyEntity(ent);
+        }
+        m_pendingdestroy.clear();
+    }
+
+    // not safe while iterating a view, use queueDestroy there
+    void destroyEntity(Entity ent)
+    {
+        for (auto& [type, pool] : m_componentPoolMap) {
+            pool->removeEntity(ent);
+        }
+        std::erase(m_entities, ent);
     }
 
     template<typename T>
@@ -51,6 +83,7 @@ private:
     std::unordered_map<std::type_index, std::unique_ptr<ECS::IComponentPool>> m_componentPoolMap;
     uint32_t m_nextEntity = 0;
     std::vector<Entity> m_entities;
+    std::vector<Entity> m_pendingdestroy;
 };
 
 template<typename T>
@@ -98,11 +131,15 @@ bool Ecs::hasComponent(Entity ent) const {
 
 template<typename T>
 T& Ecs::getComponent(Entity ent) const {
-    return getComponentPool<T>()->get(ent);
+    auto* pool = getComponentPool<T>();
+    assert(pool && "getComponent: no entity has this component type");
+    return pool->get(ent);
 }
 
 template<typename T>
 void Ecs::removeComponent(Entity ent) {
-    getComponentPool<T>()->remove(ent);
+    if (auto* pool = getComponentPool<T>()) {
+        pool->remove(ent);
+    }
 }
 
