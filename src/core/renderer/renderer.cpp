@@ -4,6 +4,7 @@
 #include <array>
 #include <algorithm>
 #include <cstddef>
+#include <span>
 
 #include "windowing/window.h"
 #include "device.h"
@@ -64,7 +65,11 @@ namespace Lumos
          * no error check in buffer creation yet
          * will need to make them as some point
          */
-        createCameraBuffers();
+        if (!VkCheck(createCameraBuffers())) {
+            m_initialized = false;
+            return;
+        }
+
         if (!VkCheck(createCameraSetLayout())) {
             m_initialized = false;
             return;
@@ -170,14 +175,15 @@ namespace Lumos
                 VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
-    std::unique_ptr<Buffer> Renderer::createBuffer(VkDeviceSize bufsize, void* data)
+    std::expected<Buffer, VkResult> Renderer::createStagingBuffer(VkDeviceSize bufsize, void* data)
     {
-        std::unique_ptr<Buffer> buf = std::make_unique<Buffer>(*m_device, bufsize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        auto buf = Buffer::create(*m_device, bufsize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        void* datas = buf->map();
-        std::memcpy(datas, data, bufsize);
-        buf->unmap();
-        return std::move(buf);
+        if (!buf) {
+            return std::unexpected(buf.error());
+        }
+        buf->write(std::span(static_cast<const std::byte*>(data), bufsize));
+        return buf;
     }
 
     std::unique_ptr<Sampler> Renderer::createSampler()
@@ -492,10 +498,10 @@ namespace Lumos
                     cubesets.data(),
                     0,
                     nullptr);
-            const VkBuffer vertexbuffer = m_cubevertexbuffer->buffer();
+            const VkBuffer vertexbuffer = m_cubevertexbuffer.buffer();
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmdbuf, 0, 1, &vertexbuffer, &offset);
-            vkCmdBindIndexBuffer(cmdbuf, m_cubeindexbuffer->buffer(), 0, VK_INDEX_TYPE_UINT32);
+            vkCmdBindIndexBuffer(cmdbuf, m_cubeindexbuffer.buffer(), 0, VK_INDEX_TYPE_UINT32);
             vkCmdDrawIndexed(cmdbuf, m_cubeindexcount, cubecount, 0, 0, 0);
         }
 
@@ -546,7 +552,7 @@ namespace Lumos
                     &m_camerasets[m_frameindex],
                     0,
                     nullptr);
-            const VkBuffer debugbuffer = m_framedata[m_frameindex].debugvertexbuffer->buffer();
+            const VkBuffer debugbuffer = m_framedata[m_frameindex].debugvertexbuffer.buffer();
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmdbuf, 0, 1, &debugbuffer, &offset);
             vkCmdDraw(cmdbuf, m_debugvertexcount, 1, 0, 0);
@@ -582,10 +588,7 @@ namespace Lumos
         }
 
         if (!m_entities.empty()) {
-            const VkDeviceSize bytes = m_entities.size() * sizeof(GpuEntity);
-            auto& buffer = *m_framedata[m_frameindex].entitybuffer;
-            std::memcpy(buffer.map(), m_entities.data(), bytes);
-            buffer.unmap();
+            m_framedata[m_frameindex].entitybuffer.write(m_entities);
         }
 
         if (renderdata.cubes.size() > MAXMESHINSTANCES) {
@@ -602,17 +605,13 @@ namespace Lumos
                     .params = {cube.emissive, 0.0f, 0.0f, 0.0f}
                 });
             }
-            auto& meshbuffer = *m_framedata[m_frameindex].meshinstancebuffer;
-            std::memcpy(meshbuffer.map(), instances.data(), instances.size() * sizeof(GpuMeshInstance));
-            meshbuffer.unmap();
+            m_framedata[m_frameindex].meshinstancebuffer.write(instances);
         }
 
         m_debugvertexcount = static_cast<uint32_t>(std::min<size_t>(renderdata.debuglines.size(), MAXDEBUGVERTICES));
         m_debugvertexcount -= m_debugvertexcount % 2;
         if (m_debugvertexcount > 0) {
-            auto& debugbuffer = *m_framedata[m_frameindex].debugvertexbuffer;
-            std::memcpy(debugbuffer.map(), renderdata.debuglines.data(), m_debugvertexcount * sizeof(DebugVertex));
-            debugbuffer.unmap();
+            m_framedata[m_frameindex].debugvertexbuffer.write(std::span(renderdata.debuglines).first(m_debugvertexcount));
         }
 
         const CameraData& camera = renderdata.cameradata;
@@ -633,9 +632,7 @@ namespace Lumos
         }
         ubo.viewproj = ubo.proj * ubo.view;
         ubo.invviewproj = glm::inverse(ubo.viewproj);
-        auto& buffer = *m_framedata[m_frameindex].camerabuffer;
-        std::memcpy(buffer.map(), &ubo, sizeof(CameraUBO));
-        buffer.unmap();
+        m_framedata[m_frameindex].camerabuffer.write(std::span(&ubo, 1));
     }
 
     VkCommandBuffer Renderer::currentCommandBuffer() const
@@ -691,7 +688,7 @@ namespace Lumos
         poolinfo.queueFamilyIndex = indices.graphicsFamily.value();
         auto pool = createUnique<vkDestroyCommandPool>(m_device->device(), vkCreateCommandPool, poolinfo);
         if (!pool) {
-            return std::unexpected(pool.error()).error();
+            return pool.error();
         }
         m_commandpool = std::move(*pool);
         return VK_SUCCESS;
@@ -734,27 +731,49 @@ namespace Lumos
         return VK_SUCCESS;
     }
 
-    void Renderer::createCameraBuffers()
+    VkResult Renderer::createCameraBuffers()
     {
         const VkDeviceSize buffersize = sizeof(CameraUBO);
         for (auto& data : m_framedata) {
-            data.camerabuffer = std::make_unique<Buffer>(*m_device,
+            auto buf = Buffer::create(*m_device,
                     buffersize,
                     VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            data.entitybuffer = std::make_unique<Buffer>(*m_device,
+            if (!buf) {
+                return buf.error();
+            }
+            data.camerabuffer = std::move(*buf);
+            buf = Buffer::create(*m_device,
                     sizeof(GpuEntity) * MAXENTITIES,
                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            data.meshinstancebuffer = std::make_unique<Buffer>(*m_device,
+            if (!buf) {
+                return buf.error();
+            }
+
+            data.entitybuffer = std::move(*buf);
+
+            buf = Buffer::create(*m_device,
                     sizeof(GpuMeshInstance) * MAXMESHINSTANCES,
                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            data.debugvertexbuffer = std::make_unique<Buffer>(*m_device,
+            if (!buf) {
+                return buf.error();
+            }
+
+            data.meshinstancebuffer = std::move(*buf);
+
+            buf = Buffer::create(*m_device,
                     sizeof(DebugVertex) * MAXDEBUGVERTICES,
                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            if (!buf) {
+                return buf.error();
+            }
+
+            data.debugvertexbuffer = std::move(*buf);
         }
+        return VK_SUCCESS;
     }
 
     VkResult Renderer::createCameraSetLayout()
@@ -832,7 +851,7 @@ namespace Lumos
     {
         for (size_t i = 0; i < m_framedata.size(); ++i) {
             VkDescriptorBufferInfo bufinfo {
-                .buffer = m_framedata[i].camerabuffer->buffer(),
+                .buffer = m_framedata[i].camerabuffer.buffer(),
                 .offset = 0,
                 .range = sizeof(CameraUBO)
             };
@@ -848,7 +867,7 @@ namespace Lumos
             vkUpdateDescriptorSets(m_device->device(), 1, &write, 0, nullptr);
 
             VkDescriptorBufferInfo storageinfo {
-                .buffer = m_framedata[i].entitybuffer->buffer(),
+                .buffer = m_framedata[i].entitybuffer.buffer(),
                 .offset = 0,
                 .range = VK_WHOLE_SIZE
             };
@@ -865,7 +884,7 @@ namespace Lumos
             vkUpdateDescriptorSets(m_device->device(), 1, &entitywrite, 0, nullptr);
 
             VkDescriptorBufferInfo meshinfo {
-                .buffer = m_framedata[i].meshinstancebuffer->buffer(),
+                .buffer = m_framedata[i].meshinstancebuffer.buffer(),
                 .offset = 0,
                 .range = VK_WHOLE_SIZE
             };
@@ -1011,15 +1030,22 @@ namespace Lumos
         vkUpdateDescriptorSets(m_device->device(), static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
     }
 
-    std::unique_ptr<Buffer> Renderer::createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage)
+    std::expected<Buffer, VkResult> Renderer::createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage)
     {
         // staging buffer (host visible) -> device local buffer
-        auto staging = createBuffer(size, const_cast<void*>(data));
-        auto buffer = std::make_unique<Buffer>(*m_device,
+        auto staging = createStagingBuffer(size, const_cast<void*>(data));
+        if (!staging) {
+            return std::unexpected(staging.error());
+        }
+        auto buffer = Buffer::create(*m_device,
                 size,
                 usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        copyBuffer(*staging, *buffer, size);
+        if (!buffer) {
+            return std::unexpected(buffer.error());
+        }
+
+        copyBuffer(staging.value(), buffer.value(), size);
         return buffer;
     }
 
@@ -1038,12 +1064,23 @@ namespace Lumos
     void Renderer::createCubeMesh()
     {
         const MeshData cube = Primitives::cube();
-        m_cubevertexbuffer = createDeviceLocalBuffer(cube.vertices.data(),
+        auto buf = createDeviceLocalBuffer(cube.vertices.data(),
                 cube.vertices.size() * sizeof(Vertex),
                 VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        m_cubeindexbuffer = createDeviceLocalBuffer(cube.indices.data(),
+
+        if (!buf) {
+            LS_LOG_VK_ERROR(m_consolelogger, buf.error());
+            return;
+        }
+        m_cubevertexbuffer = std::move(*buf);
+        buf = createDeviceLocalBuffer(cube.indices.data(),
                 cube.indices.size() * sizeof(uint32_t),
                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        if (!buf) {
+            LS_LOG_VK_ERROR(m_consolelogger, buf.error());
+            return;
+        }
+        m_cubeindexbuffer = std::move(*buf);
         m_cubeindexcount = static_cast<uint32_t>(cube.indices.size());
     }
 

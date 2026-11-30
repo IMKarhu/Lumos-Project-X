@@ -49,7 +49,7 @@ namespace Lumos
 
         QueueFamilyIndices findQueueFamilies(VkPhysicalDevice pdevice);
         SwapChainSupportDetails querySwapChainSupport(VkPhysicalDevice pdevice);
-        uint32_t findMemoryType(uint32_t typefilter, VkMemoryPropertyFlags flags);
+        std::optional<uint32_t> findMemoryType(uint32_t typefilter, VkMemoryPropertyFlags flags);
 
         VkFormat findSupportedFormat(const std::vector<VkFormat>& formats,
                                      VkImageTiling tiling,

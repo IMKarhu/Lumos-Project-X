@@ -7,6 +7,7 @@
 #include "renderdata.h"
 #include "engine/logging.h"
 #include "vkunique.h"
+#include "buffer.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -17,7 +18,6 @@ namespace Lumos
     class Window;
     class Device;
     class SwapChain;
-    class Buffer;
     class Image;
     class Sampler;
     class GraphicsPipeline;
@@ -41,7 +41,7 @@ namespace Lumos
         void setTexture(const Image& image, const Sampler& sampler);
 
         std::unique_ptr<Image> createImage(uint32_t width, uint32_t height);
-        std::unique_ptr<Buffer> createBuffer(VkDeviceSize bufsize, void* data);
+        std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);
         std::unique_ptr<Sampler> createSampler();
         void transitionImageLayout(VkImage image,
                                    VkFormat format,
@@ -66,7 +66,7 @@ namespace Lumos
         [[nodiscard]] VkResult createCommandPools();
         void createCommandBuffers();
         [[nodiscard]] VkResult createSyncObjects();
-        void createCameraBuffers();
+        [[nodiscard]] VkResult createCameraBuffers();
         [[nodiscard]] VkResult createCameraSetLayout();
         [[nodiscard]] VkResult createDescriptorPool();
         bool allocateCameraDescriptors();
@@ -75,7 +75,7 @@ namespace Lumos
         void createCubeMesh();
         void createCubePipeline();
         void createDebugPipeline();
-        std::unique_ptr<Buffer> createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
+        std::expected<Buffer, VkResult> createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
         void copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size);
         //temp
         void updateTextureDescriptor(VkImageView imageview, VkSampler sampler);
@@ -99,10 +99,10 @@ namespace Lumos
             VkCommandBuffer cmdbuf = VK_NULL_HANDLE;
             UniqueSemaphore imageavailablesemaphore;
             UniqueFence inflightfence;
-            std::unique_ptr<Buffer> camerabuffer;
-            std::unique_ptr<Buffer> entitybuffer;
-            std::unique_ptr<Buffer> meshinstancebuffer;
-            std::unique_ptr<Buffer> debugvertexbuffer;
+            Buffer camerabuffer;
+            Buffer entitybuffer;
+            Buffer meshinstancebuffer;
+            Buffer debugvertexbuffer;
         };
         std::vector<FrameData> m_framedata;
         UniqueCommandPool m_commandpool;
@@ -133,8 +133,8 @@ namespace Lumos
         VkFormat m_depthformat = VK_FORMAT_UNDEFINED;
         std::unique_ptr<Image> m_depthimage;
 
-        std::unique_ptr<Buffer> m_cubevertexbuffer;
-        std::unique_ptr<Buffer> m_cubeindexbuffer;
+        Buffer m_cubevertexbuffer;
+        Buffer m_cubeindexbuffer;
         uint32_t m_cubeindexcount = 0;
         std::unique_ptr<GraphicsPipeline> m_cubepipeline;
         std::unique_ptr<GraphicsPipeline> m_debugpipeline;

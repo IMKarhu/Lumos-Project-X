@@ -60,7 +60,12 @@ namespace Lumos
             std::println("texture data is null");
             return false;
         }
-        auto stage = manager.renderer().createBuffer(imagesize, texturedata);
+        auto stage = manager.renderer().createStagingBuffer(imagesize, texturedata);
+        if (!stage) {
+            ConsoleLogger logger;
+            LS_LOG_VK_ERROR(logger, stage.error());
+            return false;
+        }
 
         m_image = manager.renderer().createImage(width, height);
 
@@ -69,7 +74,7 @@ namespace Lumos
                                          VK_FORMAT_R8G8B8A8_SRGB,
                                          VK_IMAGE_LAYOUT_UNDEFINED,
                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        manager.renderer().copyBufferToImage(*stage, m_image->image(), width, height);
+        manager.renderer().copyBufferToImage(stage.value(), m_image->image(), width, height);
         manager.renderer().transitionImageLayout(m_image->image(),
                                VK_FORMAT_R8G8B8A8_SRGB,
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,

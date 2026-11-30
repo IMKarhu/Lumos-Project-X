@@ -33,10 +33,14 @@ namespace Lumos
 
         VkMemoryRequirements memrequirements;
         vkGetImageMemoryRequirements(m_device->device(), m_image, &memrequirements);
+        std::optional<uint32_t> memtype = m_device->findMemoryType(memrequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (!memtype) {
+            throw std::runtime_error("temporary throw refactor!!");
+        }
         VkMemoryAllocateInfo alloinfo {
             .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
             .allocationSize = memrequirements.size,
-            .memoryTypeIndex = m_device->findMemoryType(memrequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
+            .memoryTypeIndex = memtype.value()
         };
         VkCheck(vkAllocateMemory(m_device->device(), &alloinfo, nullptr, &m_memory));
         vkBindImageMemory(m_device->device(), m_image, m_memory, 0);

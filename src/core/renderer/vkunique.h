@@ -79,5 +79,7 @@ namespace Lumos
     using UniqueDescriptorSetLayout = VkUnique<VkDescriptorSetLayout, vkDestroyDescriptorSetLayout>;
     using UniqueDescriptorPool = VkUnique<VkDescriptorPool, vkDestroyDescriptorPool>;
     using UniqueCommandPool = VkUnique<VkCommandPool, vkDestroyCommandPool>;
+    using UniqueBuffer = VkUnique<VkBuffer, vkDestroyBuffer>;
+    using UniqueDeviceMemory = VkUnique<VkDeviceMemory, vkFreeMemory>;
 
 }

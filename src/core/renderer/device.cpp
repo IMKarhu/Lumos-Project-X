@@ -219,7 +219,7 @@ namespace Lumos
     }
 
 
-    uint32_t Device::findMemoryType(uint32_t typefilter, VkMemoryPropertyFlags flags)
+    std::optional<uint32_t> Device::findMemoryType(uint32_t typefilter, VkMemoryPropertyFlags flags)
     {
         VkPhysicalDeviceMemoryProperties memproperties;
         vkGetPhysicalDeviceMemoryProperties(m_physicaldevice, &memproperties);
@@ -231,8 +231,7 @@ namespace Lumos
                 return i;
             }
         }
-        throw std::runtime_error("could not find memory type\n");
-        return 0;
+        return std::nullopt;
     }
 
     /*********************/
