@@ -56,23 +56,6 @@ namespace Lumos
                                      VkFormatFeatureFlags flags);
         VkFormat depthformat();
         bool stenchilComponent(VkFormat format);
-        // VkCommandBuffer beginSingleTimeCommands();
-        // void endSingleTimeCommands(VkCommandBuffer cmdbuf);
-        // void copyBuffers(Buffer& srcBuffer, Buffer& dstBuffer, VkDeviceSize size);
-        // void copyBufferToImage(Buffer& buffer, VkImage image, uint32_t width, uint32_t height);
-        // void transitionImageLayout(VkImage image,
-        //                            VkCommandBuffer cmdbuf,
-        //                            VkImageLayout oldlayout,
-        //                            VkImageLayout newlayout,
-        //                            VkPipelineStageFlags2 srcstagemask,
-        //                            VkPipelineStageFlags2 dststagemask,
-        //                            VkAccessFlags2 srcaccessmask,
-        //                            VkAccessFlags2 dstaccessmask,
-        //                            VkImageAspectFlags aspectflags);
-        // void transitionImageLayout2(VkImage image,
-        //                             VkFormat format,
-        //                             VkImageLayout oldlayout,
-        //                             VkImageLayout newlayout);
     private:
         Window& m_window;
         bool createInstance();
@@ -82,9 +65,7 @@ namespace Lumos
         bool deviceSuitable(VkPhysicalDevice pdevice);
 
         RendererConfig m_config;
-        bool m_instaninitialized = false;
-        bool m_surfaceinitialized = false;
-        bool deviceinitialized = false;
+        bool m_initialized = false;
         VkInstance m_instance = VK_NULL_HANDLE;
         VkSurfaceKHR m_surface = VK_NULL_HANDLE;
         VkDevice m_device = VK_NULL_HANDLE;

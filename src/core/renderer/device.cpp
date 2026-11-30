@@ -99,13 +99,20 @@ namespace Lumos
         : m_window(window)
         , m_config(config)
     {
-        createInstance();
+        if (!createInstance()) {
+            m_initialized = false;
+            return;
+        }
         if (config.validationlayers) {
             createDebugMessenger();
         }
-        createSurface();
+        if (!createSurface()) {
+            m_initialized = false;
+            return;
+        }
         pickPhysicalDevice();
         createLogicalDevice();
+        m_initialized = true;
     }
 
     Device::~Device()
@@ -144,7 +151,7 @@ namespace Lumos
 
     bool Device::initialized() const
     {
-        return m_instaninitialized * m_surfaceinitialized;
+        return m_initialized;
     }
 
     QueueFamilyIndices Device::findQueueFamilies(VkPhysicalDevice pdevice)
@@ -228,7 +235,9 @@ namespace Lumos
         return 0;
     }
 
+    /*********************/
     /****** PRIVATE ******/
+    /*********************/
 
     bool Device::createInstance()
     {
@@ -269,20 +278,12 @@ namespace Lumos
             instanceinfo.pNext = nullptr;
         }
 
-        if(!VkCheck(vkCreateInstance(&instanceinfo, nullptr, &m_instance))) {
-            m_instaninitialized = false;
-        }
-        m_instaninitialized = true;
-        return m_instaninitialized;
+        return VkCheck(vkCreateInstance(&instanceinfo, nullptr, &m_instance));
     }
 
     bool Device::createSurface()
     {
-        if(!VkCheck(glfwCreateWindowSurface(m_instance, m_window.handle(), nullptr, &m_surface))) {
-            m_surfaceinitialized = false;
-        }
-        m_surfaceinitialized = true;
-        return m_surfaceinitialized;
+        return VkCheck(glfwCreateWindowSurface(m_instance, m_window.handle(), nullptr, &m_surface));
     }
 
     void Device::pickPhysicalDevice()
@@ -425,7 +426,6 @@ namespace Lumos
         populateDebugMessengerCreateInfo(debuginfo);
         VkCheck(debugUtilsMessenger(m_instance, &debuginfo, nullptr, &m_debugmessenger));
     }
-
 
     VkFormat Device::findSupportedFormat(const std::vector<VkFormat>& formats,
                                          VkImageTiling tiling,

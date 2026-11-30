@@ -17,6 +17,10 @@ namespace Lumos
     {
         createSwapchain(oldswapchain);
         createImageViews();
+        if(!VkCheck(createRenderSemaphores())) {
+            m_initialized = false;
+            return;
+        }
     }
 
     SwapChain::~SwapChain()
@@ -52,8 +56,19 @@ namespace Lumos
         return m_swapchainimageviews;
     }
 
+    const std::vector<UniqueSemaphore>& SwapChain::renderfinishedsemaphores() const
+    {
+        return m_renderfinishedsemaphores;
+    }
 
+    bool SwapChain::initialized() const
+    {
+        return m_initialized;
+    }
+
+    /*********************/
     /****** PRIVATE ******/
+    /*********************/
 
     void SwapChain::createSwapchain(VkSwapchainKHR oldswapchain)
     {
@@ -99,13 +114,25 @@ namespace Lumos
         swapinfo.clipped = VK_TRUE;
         swapinfo.oldSwapchain = oldswapchain;
         
-        VkCheck(vkCreateSwapchainKHR(m_device.device(), &swapinfo, nullptr, &m_swapchain));
+        if (!VkCheck(vkCreateSwapchainKHR(m_device.device(), &swapinfo, nullptr, &m_swapchain))) {
+            m_initialized = false;
+            return;
+        }
         
-        VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, nullptr));
+        if (!VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, nullptr))) {
+            m_initialized = false;
+            return;
+        }
+
         m_swapchainimages.resize(imagecount);
-        VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, m_swapchainimages.data()));
+        if (!VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, m_swapchainimages.data()))) {
+            m_initialized = false;
+            return;
+        }
+
         m_swapchainimageformat = surfaceformat.format;
         m_swapchainextent = extent;
+        m_initialized = true;
     }
 
     void SwapChain::createImageViews()
@@ -136,8 +163,28 @@ namespace Lumos
                 }
             };
             
-            VkCheck(vkCreateImageView(m_device.device(), &imageviewinfo, nullptr, &m_swapchainimageviews[i]));
+            if(!VkCheck(vkCreateImageView(m_device.device(), &imageviewinfo, nullptr, &m_swapchainimageviews[i]))) {
+                m_initialized = false;
+                return;
+            }
         }
+        m_initialized = true;
+    }
+
+    VkResult SwapChain::createRenderSemaphores()
+    {
+        VkSemaphoreCreateInfo semaphoreinfo{
+            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
+        };
+        m_renderfinishedsemaphores.resize(m_swapchainimages.size());
+        for (size_t i = 0; i < m_renderfinishedsemaphores.size(); ++i) {
+            auto semaphore = createUnique<vkDestroySemaphore>(m_device.device(), vkCreateSemaphore, semaphoreinfo);
+            if (!semaphore) {
+                return semaphore.error();
+            }
+            m_renderfinishedsemaphores[i] = std::move(*semaphore);
+        }
+        return VK_SUCCESS;
     }
 
     VkSurfaceFormatKHR SwapChain::swapchainSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& formats)

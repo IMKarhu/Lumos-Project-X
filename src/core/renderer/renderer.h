@@ -48,12 +48,6 @@ namespace Lumos
                                    VkImageLayout oldlayout,
                                    VkImageLayout newlayout);
         void copyBufferToImage(Buffer& buffer, VkImage image, uint32_t width, uint32_t height);
-
-        // bool stenchilComponent(VkFormat format);
-        // void copyBuffers(Buffer& srcBuffer, Buffer& dstBuffer, VkDeviceSize size);
-
-        // VkSemaphore createSemaphore();
-
     private:
         bool beginFrame();
         void endFrame();
@@ -69,12 +63,12 @@ namespace Lumos
         VkCommandBuffer currentCommandBuffer() const;
         VkCommandBuffer beginSingleTimeCommands();
         void endSingleTimeCommands(VkCommandBuffer cmdbuf);
-        VkResult createCommandPools();
+        [[nodiscard]] VkResult createCommandPools();
         void createCommandBuffers();
         [[nodiscard]] VkResult createSyncObjects();
         void createCameraBuffers();
         [[nodiscard]] VkResult createCameraSetLayout();
-        VkResult createDescriptorPool();
+        [[nodiscard]] VkResult createDescriptorPool();
         bool allocateCameraDescriptors();
         void updateCameraSets();
         void recreateSwapchain();
@@ -110,7 +104,6 @@ namespace Lumos
             std::unique_ptr<Buffer> meshinstancebuffer;
             std::unique_ptr<Buffer> debugvertexbuffer;
         };
-        std::vector<UniqueSemaphore> m_renderfinishedsemaphore;
         std::vector<FrameData> m_framedata;
         UniqueCommandPool m_commandpool;
 

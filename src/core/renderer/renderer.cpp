@@ -1,8 +1,9 @@
 #include "renderer.h"
 #include <stdexcept>
-#include <vector>
 #include <cstring>
 #include <array>
+#include <algorithm>
+#include <cstddef>
 
 #include "windowing/window.h"
 #include "device.h"
@@ -16,8 +17,6 @@
 #include "pipelinebuilder.h"
 #include "vertex.h"
 #include "primitives.h"
-#include <algorithm>
-#include <cstddef>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace Lumos
@@ -32,6 +31,11 @@ namespace Lumos
             return;
         }
         m_swapchain = std::make_unique<SwapChain>(*m_device, window, config);
+        if (!m_swapchain->initialized()) {
+            m_initialized = false;
+            return;
+        }
+
         m_depthformat = m_device->depthformat();
         m_depthimage = std::make_unique<Image>(*m_device,
                 m_swapchain->extent().width, m_swapchain->extent().height,
@@ -287,22 +291,9 @@ namespace Lumos
         return m_initialized;
     }
 
-
-    // bool Renderer::stenchilComponent(VkFormat format)
-    // {
-    //     return format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_D24_UNORM_S8_UINT;
-    // }
-
-    // VkSemaphore Renderer::createSemaphore()
-    // {
-    //     VkSemaphore semaphore;
-    //     VkSemaphoreCreateInfo semaphoreinfo{};
-    //     semaphoreinfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    //     VK_CHECK(vkCreateSemaphore(m_device, &semaphoreinfo, nullptr, &semaphore));
-    //     return semaphore;
-    // }
-
+    /*************************/
     /*********PRIVATE*********/
+    /*************************/
 
     bool Renderer::beginFrame()
     {
@@ -349,7 +340,7 @@ namespace Lumos
         submitinfo.pWaitDstStageMask = waitStages;
         submitinfo.commandBufferCount = 1;
         submitinfo.pCommandBuffers = &frame.cmdbuf;
-        VkSemaphore signalSemaphores[] = { m_renderfinishedsemaphore[m_imageindex].handle() };
+        VkSemaphore signalSemaphores[] = { m_swapchain->renderfinishedsemaphores()[m_imageindex].handle() };
         submitinfo.signalSemaphoreCount = 1;
         submitinfo.pSignalSemaphores = signalSemaphores;
 
@@ -730,23 +721,15 @@ namespace Lumos
         for (auto& data : m_framedata) {
             auto semaphore = createUnique<vkDestroySemaphore>(m_device->device(), vkCreateSemaphore, semaphoreinfo);
             if (!semaphore) {
-                return std::unexpected(semaphore.error()).error();
+                return semaphore.error();
             }
             data.imageavailablesemaphore = std::move(*semaphore);
 
             auto fence = createUnique<vkDestroyFence>(m_device->device(), vkCreateFence, fenceinfo);
             if (!fence) {
-                return std::unexpected(semaphore.error()).error();
+                return fence.error();
             }
             data.inflightfence = std::move(*fence);
-        }
-        m_renderfinishedsemaphore.resize(m_swapchain->images().size());
-        for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-            auto semaphore = createUnique<vkDestroySemaphore>(m_device->device(), vkCreateSemaphore, semaphoreinfo);
-            if (!semaphore) {
-                return std::unexpected(semaphore.error()).error();
-            }
-            m_renderfinishedsemaphore[i] = std::move(*semaphore);
         }
         return VK_SUCCESS;
     }
@@ -791,7 +774,7 @@ namespace Lumos
 
         auto cameralayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, info);
         if (!cameralayout) {
-            return std::unexpected(cameralayout.error()).error();
+            return cameralayout.error();
         }
         m_camerasetlayout = std::move(*cameralayout);
 
@@ -809,7 +792,7 @@ namespace Lumos
         };
         auto entlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, storageinfo);
         if (!entlayout) {
-            return std::unexpected(cameralayout.error()).error();
+            return entlayout.error();
         }
         m_entitysetlayout = std::move(*entlayout);
 
@@ -839,7 +822,7 @@ namespace Lumos
         };
         auto texlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, texturesamplerinfo);
         if (!texlayout) {
-            return std::unexpected(cameralayout.error()).error();
+            return texlayout.error();
         }
         m_texturelayout = std::move(*texlayout);
         return VK_SUCCESS;
@@ -923,25 +906,6 @@ namespace Lumos
                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                 VK_IMAGE_ASPECT_DEPTH_BIT);
         m_depthimage = std::move(depthimage);
-
-        // if swapchain image count changes during recreate
-        // destroy and recreate semaphores as well which depend on swapchain image count.
-        if (m_swapchain->images().size() != m_renderfinishedsemaphore.size()) {
-            for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-                m_renderfinishedsemaphore[i].reset();
-            }
-            m_renderfinishedsemaphore.resize(m_swapchain->images().size());
-            VkSemaphoreCreateInfo info {
-                .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
-            };
-            for (size_t i = 0; i < m_renderfinishedsemaphore.size(); ++i) {
-                auto semaphore = createUnique<vkDestroySemaphore>(m_device->device(), vkCreateSemaphore, info);
-                if (!semaphore) {
-                    // return std::unexpected(semaphore.error());
-                }
-                m_renderfinishedsemaphore[i] = std::move(*semaphore);
-            }
-        }
         m_framebufferresized = false;
     }
 

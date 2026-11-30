@@ -13,6 +13,7 @@ namespace Lumos
         VkUnique(VkDevice device, Handle handle)
             : m_device(device)
             , m_handle(handle) {}
+
         ~VkUnique() { reset(); }
 
         VkUnique(const VkUnique& other) = delete;
@@ -39,6 +40,7 @@ namespace Lumos
                 m_handle = VK_NULL_HANDLE;
             }
         }
+
         [[nodiscard]] Handle handle() const noexcept
         {
             return m_handle;

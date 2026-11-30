@@ -161,12 +161,9 @@ namespace Lumos
             .pPushConstantRanges = m_pushranges.data()
         };
         VkPipelineLayout layout = VK_NULL_HANDLE;
-        if(!VkCheck(vkCreatePipelineLayout(device.device(), &info, nullptr, &layout))) {
-            //returning VK_NOT_READY definitely isnt correct, but since VK_CHECK already logs
-            //the error value I have no idea what to return here.
-            //should probably look into making this actually return the correct value
-            //and maybe I could log that value wherever its called instead of in vk_check
-            return std::unexpected(VK_NOT_READY);
+        VkResult result = vkCreatePipelineLayout(device.device(), &info, nullptr, &layout);
+        if (result != VK_SUCCESS){
+            return std::unexpected(result);
         }
 
         VkGraphicsPipelineCreateInfo pipelineinfo {
@@ -190,10 +187,10 @@ namespace Lumos
         };
 
         VkPipeline pipeline = VK_NULL_HANDLE;
-        if(!VkCheck(vkCreateGraphicsPipelines(device.device(), cache, 1, &pipelineinfo, nullptr, &pipeline))) {
+        result = vkCreateGraphicsPipelines(device.device(), cache, 1, &pipelineinfo, nullptr, &pipeline);
+        if (result != VK_SUCCESS) {
             vkDestroyPipelineLayout(device.device(), layout, nullptr);
-            //same thing than in layout
-            return std::unexpected(VK_NOT_READY);
+            return std::unexpected(result);
         }
 
         return std::make_unique<GraphicsPipeline>(device.device(), pipeline, layout);
