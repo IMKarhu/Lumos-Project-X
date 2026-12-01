@@ -7,7 +7,7 @@
 
 class Ecs;
 
-template<typename EcsType = Ecs, typename... Components>
+template<bool WithComponents, typename EcsType, typename... Components>
 class View
 {
 public:
@@ -16,15 +16,22 @@ public:
     class Iterator
     {
     public:
-        Iterator(View* view, size_t index)
+        Iterator(const View* view, size_t index)
             : m_view(view)
             , m_index(index)
         {
             skipInvalid();
         }
 
-        Entity operator*() const {
-            return m_view->m_spanoverentities[m_index];
+        auto operator*() const {
+            const Entity ent = m_view->m_spanoverentities[m_index];
+            if constexpr (WithComponents) {
+                return std::tuple<Entity, Components&...>{
+                    ent, std::get<ECS::ComponentPool<Components>*>(m_view->m_pools)->get(ent)...
+                };
+            } else {
+                return ent;
+            }
         }
 
         Iterator& operator++() {
@@ -35,7 +42,7 @@ public:
 
         bool operator==(const Iterator& other) const = default;
     private:
-        View* m_view;
+        const View* m_view;
         size_t m_index;
 
         void skipInvalid()
@@ -47,11 +54,11 @@ public:
         }
     };
 
-    Iterator begin() {
+    Iterator begin() const {
         return Iterator(this, 0);
     }
 
-    Iterator end() {
+    Iterator end() const {
         return Iterator(this, m_spanoverentities.size());
     }
 
@@ -64,8 +71,8 @@ private:
     }
 };
 
-template<typename EcsType, typename... Components>
-View<EcsType, Components...>::View(EcsType& ecs) : m_pools(ecs.template getComponentPool<Components>()...) {
+template<bool WithComponents, typename EcsType, typename... Components>
+View<WithComponents, EcsType, Components...>::View(EcsType& ecs) : m_pools(ecs.template getComponentPool<Components>()...) {
     const bool allexist = (std::get<ECS::ComponentPool<Components>*>(m_pools) &&...);
     if (!allexist) {
         return;

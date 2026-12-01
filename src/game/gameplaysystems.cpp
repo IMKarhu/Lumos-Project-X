@@ -166,9 +166,7 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
     struct BoltSpawn { glm::vec3 position; glm::vec3 direction; };
     std::vector<BoltSpawn> spawns;
 
-    for (auto ent : ecs.view<PlayerController, Lumos::Transform3D>()) {
-        auto& player = ecs.getComponent<PlayerController>(ent);
-        auto& transform = ecs.getComponent<Lumos::Transform3D>(ent);
+    for (auto [ent, player, transform] : ecs.each<PlayerController, Lumos::Transform3D>()) {
         const float radius = radiusOf(ecs, ent, 0.3f);
 
         player.aimdirection = safeNormalize(flat(aimpoint - transform.position), player.aimdirection);
@@ -222,9 +220,7 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
 
 void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
 {
-    for (auto ent : ecs.view<Projectile, Lumos::Transform3D>()) {
-        auto& projectile = ecs.getComponent<Projectile>(ent);
-        auto& transform = ecs.getComponent<Lumos::Transform3D>(ent);
+    for (auto [ent, projectile, transform] : ecs.each<Projectile, Lumos::Transform3D>()) {
 
         projectile.lifetime -= dt;
         transform.position += projectile.velocity * dt;
@@ -257,9 +253,7 @@ void updateEnemies(Ecs& ecs, const CollisionGrid& grid, float dt)
     struct Hit { glm::vec3 knockback; float amount; };
     std::vector<Hit> hits;
 
-    for (auto ent : ecs.view<MeleeEnemy, Lumos::Transform3D>()) {
-        auto& enemy = ecs.getComponent<MeleeEnemy>(ent);
-        auto& transform = ecs.getComponent<Lumos::Transform3D>(ent);
+    for (auto [ent, enemy, transform] : ecs.each<MeleeEnemy, Lumos::Transform3D>()) {
         const float radius = radiusOf(ecs, ent, 0.35f);
 
         const glm::vec3 toplayer = flat(playerposition - transform.position);
@@ -380,9 +374,7 @@ void updateVisuals(Ecs& ecs)
     const glm::vec4 white{1.0f};
     const glm::vec4 telegraph{1.0f, 0.85f, 0.5f, 1.0f};
 
-    for (auto ent : ecs.view<BaseColor, Lumos::CubeMesh>()) {
-        const auto& base = ecs.getComponent<BaseColor>(ent);
-        auto& mesh = ecs.getComponent<Lumos::CubeMesh>(ent);
+    for (auto [ent, base, mesh] : ecs.each<BaseColor, Lumos::CubeMesh>()) {
         mesh.color = base.color;
         mesh.emissive = 0.0f;
 

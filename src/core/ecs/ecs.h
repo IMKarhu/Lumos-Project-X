@@ -67,6 +67,9 @@ public:
     template<typename... components>
     auto view() const;
 
+    template<typename... components>
+    auto each() const;
+
     template<typename T>
     void addComponent(Entity ent, const T& component);
 
@@ -112,7 +115,12 @@ ECS::ComponentPool<T>* Ecs::getComponentPool() const {
 #include "view.h"
 template<typename... components>
 auto Ecs::view() const {
-    return View<const Ecs, components...>(*this);
+    return View<false, const Ecs, components...>(*this);
+}
+
+template<typename... components>
+auto Ecs::each() const {
+    return View<true, const Ecs, components...>(*this);
 }
 
 template<typename T>
