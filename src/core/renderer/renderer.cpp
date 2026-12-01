@@ -36,6 +36,7 @@ namespace Lumos
             m_initialized = false;
             return;
         }
+        m_samplercache = std::make_unique<SamplerCache>(*m_device);
 
         m_depthformat = m_device->depthformat();
         auto image = Image::create(*m_device, {
@@ -165,9 +166,9 @@ namespace Lumos
     {
     }
 
-    void Renderer::setTexture(const Image& image, const Sampler& sampler)
+    void Renderer::setTexture(const Image& image, VkSampler sampler)
     {
-        updateTextureDescriptor(image.imageview(), sampler.sampler());
+        updateTextureDescriptor(image.imageview(), sampler);
     }
 
     std::expected<Image, VkResult> Renderer::createImage(const ImageDescription& desc)
@@ -190,17 +191,9 @@ namespace Lumos
         return buf;
     }
 
-    std::unique_ptr<Sampler> Renderer::createSampler()
+    std::expected<VkSampler, VkResult> Renderer::getOrCreate(const SamplerDescription& desc)
     {
-        SamplerConfig config{
-            .minfilter = FilterMode::Nearest,
-            .magfilter = FilterMode::Nearest,
-            .addressmodeu = AddressMode::ClampToEdge,
-            .addressmodev = AddressMode::ClampToEdge,
-            .addressmodew = AddressMode::ClampToEdge,
-            .enableanisotropy = false
-        };
-        return std::make_unique<Sampler>(*m_device, config);
+        return m_samplercache->get(desc);
     }
 
     void Renderer::transitionImageLayout(VkImage image,

@@ -1,11 +1,10 @@
 #include "texture.h"
-#include "renderer/image.h"
-#include "renderer/sampler.h"
+#include <memory>
+#include <utility>
+#include <print>
 #include "resourcemanager.h"
 #include "ktx.h"
 #include "ktxvulkan.h"
-#include <utility>
-#include <print>
 
 namespace Lumos
 {
@@ -33,9 +32,9 @@ namespace Lumos
     {
         return m_image;
     }
-    const Sampler& Texture::sampler() const
+    VkSampler Texture::sampler() const
     {
-        return *m_sampler;
+        return m_sampler;
     }
 
     const uint32_t Texture::width() const
@@ -89,10 +88,14 @@ namespace Lumos
             return false;
         }
         VkImageViewType viewtype = VK_IMAGE_VIEW_TYPE_2D;
+        MipMapMode mipmapmode = MipMapMode::Nearest;
+        float maxlod = 0.0f;
         if (ktx->isCubemap) {
             viewtype = VK_IMAGE_VIEW_TYPE_CUBE;
         } else if (layers > 1) {
             viewtype = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+            mipmapmode = MipMapMode::Linear;
+            maxlod = VK_LOD_CLAMP_NONE;
         }
         uint32_t width = texture->baseWidth;
         uint32_t height = texture->baseHeight;
@@ -124,8 +127,25 @@ namespace Lumos
         renderer.copyBufferToImage(*stage, *image, levels, offsets);
         renderer.transitionImageLayout(*image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
+        SamplerDescription samplerdesc {
+            .minfilter = FilterMode::Nearest,
+            .magfilter = FilterMode::Nearest,
+            .mipmapmode = mipmapmode,
+            .addressmodeu = AddressMode::ClampToEdge,
+            .addressmodev = AddressMode::ClampToEdge,
+            .addressmodew = AddressMode::ClampToEdge,
+            .enableanisotropy = false,
+            .maxlod = maxlod
+        };
+        auto sampler = renderer.getOrCreate(samplerdesc);
+        if (!sampler) {
+            ConsoleLogger logger;
+            LS_LOG_VK_ERROR(logger, sampler.error());
+            return false;
+        }
+
         m_image = std::move(*image);
-        m_sampler = renderer.createSampler();
+        m_sampler = *sampler;
         m_width = width;
         m_height = height;
         return true;
@@ -134,7 +154,7 @@ namespace Lumos
     bool Texture::unloadResource()
     {
         // Do we need to "unload" anything here?
-        // images and samplers destructor should be called automatically
+        // images destructor should be called automatically
         // when textures destructor is called
         return true;
     }

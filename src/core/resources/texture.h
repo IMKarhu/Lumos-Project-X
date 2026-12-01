@@ -1,12 +1,10 @@
 #pragma once
-#include <memory>
 #include "resource.h"
 #include "renderer/image.h"
 
 namespace Lumos
 {
     class Device;
-    class Sampler;
     class Texture : public Resource
     {
     public:
@@ -14,7 +12,7 @@ namespace Lumos
         ~Texture() override;
 
         [[nodiscard]] const Image& image() const;
-        [[nodiscard]] const Sampler& sampler() const;
+        [[nodiscard]] VkSampler sampler() const;
         const uint32_t width() const;
         const uint32_t height() const;
 
@@ -24,6 +22,6 @@ namespace Lumos
         uint32_t m_width;
         uint32_t m_height;
         Image m_image;
-        std::unique_ptr<Sampler> m_sampler;
+        VkSampler m_sampler = VK_NULL_HANDLE;
     };
 } //namespace Lumos

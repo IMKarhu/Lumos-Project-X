@@ -9,6 +9,7 @@
 #include "vkunique.h"
 #include "buffer.h"
 #include "image.h"
+#include "sampler.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -19,7 +20,6 @@ namespace Lumos
     class Window;
     class Device;
     class SwapChain;
-    class Sampler;
     class GraphicsPipeline;
 
     class Renderer
@@ -38,11 +38,16 @@ namespace Lumos
         void windowResized(bool resized);
         bool initialized() const;
         void cleanup();
-        void setTexture(const Image& image, const Sampler& sampler);
+        void setTexture(const Image& image, VkSampler sampler);
 
         std::expected<Image, VkResult> createImage(const ImageDescription& desc);
         std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);
-        std::unique_ptr<Sampler> createSampler();
+        /*
+         * gets a sampler from cache if it exists.
+         * otherwise creates a sampler, and stores it into a cache
+         * sampler get from cache are non owned by resource.
+         */
+        std::expected<VkSampler, VkResult> getOrCreate(const SamplerDescription& desc);
         void transitionImageLayout(VkImage image,
                                    VkFormat format,
                                    VkImageLayout oldlayout,
@@ -93,6 +98,7 @@ namespace Lumos
         std::unique_ptr<Device> m_device;
         std::unique_ptr<SwapChain> m_swapchain;
         RendererConfig m_config;
+        std::unique_ptr<SamplerCache> m_samplercache;
         bool m_initialized = false;
         bool m_framebufferresized = false;
         bool m_framestarted = false;
