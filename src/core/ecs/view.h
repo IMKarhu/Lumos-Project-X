@@ -1,111 +1,79 @@
 #pragma once
-#include "componentpool.h"
 #include <algorithm>
+#include <span>
+#include <array>
+#include <tuple>
+#include "componentpool.h"
 
 class Ecs;
 
-template<typename EcsType = Ecs, typename... components>
+template<typename EcsType = Ecs, typename... Components>
 class View
 {
 public:
-    View(EcsType& ecs);
+    explicit View(EcsType& ecs);
 
-    struct Iterator {
-        EcsType& ecs;
-        ECS::IComponentPool* smallestpool;
-        size_t index;
+    class Iterator
+    {
+    public:
+        Iterator(View* view, size_t index)
+            : m_view(view)
+            , m_index(index)
+        {
+            skipInvalid();
+        }
 
-        Iterator& operator++();
+        Entity operator*() const {
+            return m_view->m_spanoverentities[m_index];
+        }
 
-        bool isValid() const;
+        Iterator& operator++() {
+            ++m_index;
+            skipInvalid();
+            return *this;
+        }
 
-        Entity operator*() const;
+        bool operator==(const Iterator& other) const = default;
+    private:
+        View* m_view;
+        size_t m_index;
 
-        bool operator !=(const Iterator& other) const;
-
+        void skipInvalid()
+        {
+            while (m_index < m_view->m_spanoverentities.size() && !m_view->matches(m_view->m_spanoverentities[m_index]))
+            {
+                ++m_index;
+            }
+        }
     };
 
-    Iterator begin();
+    Iterator begin() {
+        return Iterator(this, 0);
+    }
 
-    Iterator end();
+    Iterator end() {
+        return Iterator(this, m_spanoverentities.size());
+    }
 
 private:
-    EcsType& m_ecs;
-    std::vector<ECS::IComponentPool*> m_pools;
-    ECS::IComponentPool* m_smallestpool = nullptr;
+    std::tuple<ECS::ComponentPool<Components>*...> m_pools;
+    std::span<const Entity> m_spanoverentities;
 
-    ECS::IComponentPool* findSmallestPool()
-    {
-        auto pool = *std::min_element(m_pools.begin(), m_pools.end(),
-                [](ECS::IComponentPool* a, ECS::IComponentPool* b) {
-                    return a->size() < b->size();
-                });
-        return pool;
+    bool matches(Entity ent) const {
+        return (std::get<ECS::ComponentPool<Components>*>(m_pools)->has(ent) &&...);
     }
 };
 
-
-template<typename EcsType, typename... components>
-View<EcsType, components...>::View(EcsType& ecs) : m_ecs(ecs) {
-    m_pools = { m_ecs.template getComponentPool<components>()... };
-    for (auto* pools : m_pools) {
-        if (!pools) {
-            m_smallestpool = nullptr;
-            return;
-        }
+template<typename EcsType, typename... Components>
+View<EcsType, Components...>::View(EcsType& ecs) : m_pools(ecs.template getComponentPool<Components>()...) {
+    const bool allexist = (std::get<ECS::ComponentPool<Components>*>(m_pools) &&...);
+    if (!allexist) {
+        return;
     }
 
-    if (!m_pools.empty()) {
-        m_smallestpool = findSmallestPool();
-    }
+    const std::array<const ECS::IComponentPool*, sizeof...(Components)> pools {
+        std::get<ECS::ComponentPool<Components>*>(m_pools)...
+    };
+    const ECS::IComponentPool* smallest = *std::ranges::min_element(pools, {}, &ECS::IComponentPool::size);
+    m_spanoverentities = smallest->entities();
 }
-
-template<typename EcsType, typename... components>
-View<EcsType, components...>::Iterator& View<EcsType, components...>::Iterator::operator++() {
-    index++;
-
-    while(index < smallestpool->size() && !isValid()) {
-        index++;
-    }
-    return *this;
-}
-
-template<typename EcsType, typename... components>
-bool View<EcsType, components...>::Iterator::isValid() const {
-    if (!smallestpool || index >= smallestpool->size()) {
-        return false;
-    }
-    Entity ent = smallestpool->getEntity(index);
-
-    return (ecs.template hasComponent<components>(ent) && ...);
-}
-
-template<typename EcsType, typename... components>
-Entity View<EcsType, components...>::Iterator::operator*() const {
-    return smallestpool->getEntity(index);
-}
-
-template<typename EcsType, typename... components>
-bool View<EcsType, components...>::Iterator::operator !=(const Iterator& other) const {
-    return index != other.index;
-}
-
-template<typename EcsType, typename... components>
-View<EcsType, components...>::Iterator View<EcsType, components...>::begin() {
-    if (!m_smallestpool || m_smallestpool->size() == 0) {
-        return end();
-    }
-    uint32_t first = 0;
-
-    while(first < m_smallestpool->size() && !Iterator{m_ecs, m_smallestpool, first}.isValid()) {
-        first++;
-    }
-    return Iterator{m_ecs, m_smallestpool, first};
-}
-
-template<typename EcsType, typename... components>
-View<EcsType, components...>::Iterator View<EcsType, components...>::end() {
-    size_t endIndex = m_smallestpool ? m_smallestpool->size() : 0;
-    return{m_ecs, m_smallestpool, endIndex};
-}
-
