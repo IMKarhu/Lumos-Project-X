@@ -8,6 +8,7 @@
 #include "engine/logging.h"
 #include "vkunique.h"
 #include "buffer.h"
+#include "image.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -18,7 +19,6 @@ namespace Lumos
     class Window;
     class Device;
     class SwapChain;
-    class Image;
     class Sampler;
     class GraphicsPipeline;
 
@@ -40,14 +40,17 @@ namespace Lumos
         void cleanup();
         void setTexture(const Image& image, const Sampler& sampler);
 
-        std::unique_ptr<Image> createImage(uint32_t width, uint32_t height);
+        std::expected<Image, VkResult> createImage(const ImageDescription& desc);
         std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);
         std::unique_ptr<Sampler> createSampler();
         void transitionImageLayout(VkImage image,
                                    VkFormat format,
                                    VkImageLayout oldlayout,
                                    VkImageLayout newlayout);
-        void copyBufferToImage(Buffer& buffer, VkImage image, uint32_t width, uint32_t height);
+        void transitionImageLayout(const Image& image,
+                                   VkImageLayout oldlayout,
+                                   VkImageLayout newlayout);
+        void copyBufferToImage(const Buffer& buffer, const Image& image, uint32_t levelcount, std::span<const VkDeviceSize> leveloffsets);
     private:
         bool beginFrame();
         void endFrame();
@@ -58,6 +61,12 @@ namespace Lumos
                              VkImageLayout oldlayout, VkImageLayout newlayout,
                              VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
                              VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst);
+        void transitionImage(VkCommandBuffer cmdbuf, Image& image,
+                             VkImageAspectFlags aspect,
+                             VkImageLayout oldlayout, VkImageLayout newlayout,
+                             VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
+                             VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst);
+
         void recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata);
         void prepareFrame(VkCommandBuffer cmdbuf, const RenderData& renderdata);
         VkCommandBuffer currentCommandBuffer() const;
@@ -131,7 +140,7 @@ namespace Lumos
         GridPushConstant m_gridpush;
 
         VkFormat m_depthformat = VK_FORMAT_UNDEFINED;
-        std::unique_ptr<Image> m_depthimage;
+        Image m_depthimage;
 
         Buffer m_cubevertexbuffer;
         Buffer m_cubeindexbuffer;

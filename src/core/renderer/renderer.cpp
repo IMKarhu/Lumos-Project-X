@@ -38,13 +38,20 @@ namespace Lumos
         }
 
         m_depthformat = m_device->depthformat();
-        m_depthimage = std::make_unique<Image>(*m_device,
-                m_swapchain->extent().width, m_swapchain->extent().height,
-                m_depthformat,
-                VK_IMAGE_TILING_OPTIMAL,
-                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                VK_IMAGE_ASPECT_DEPTH_BIT);
+        auto image = Image::create(*m_device, {
+                .width = m_swapchain->extent().width,
+                .height = m_swapchain->extent().height,
+                .format = m_depthformat,
+                .usageflags = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+                .tiling = VK_IMAGE_TILING_OPTIMAL
+                });
+        if (!image) {
+            LS_LOG_VK_ERROR(m_consolelogger, image.error());
+            m_initialized = false;
+            return;
+        }
+        m_depthimage = std::move(*image);
 
         if (!VkCheck(createCommandPools())) {
             m_initialized = false;
@@ -163,16 +170,13 @@ namespace Lumos
         updateTextureDescriptor(image.imageview(), sampler.sampler());
     }
 
-    std::unique_ptr<Image> Renderer::createImage(uint32_t width, uint32_t height)
+    std::expected<Image, VkResult> Renderer::createImage(const ImageDescription& desc)
     {
-        //default constructed for now
-        return std::make_unique<Image>(*m_device,
-                width, height,
-                VK_FORMAT_R8G8B8A8_SRGB,
-                VK_IMAGE_TILING_OPTIMAL,
-                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT);
+        auto image = Image::create(*m_device, desc);
+        if (!image) {
+            return std::unexpected(image.error());
+        }
+        return image;
     }
 
     std::expected<Buffer, VkResult> Renderer::createStagingBuffer(VkDeviceSize bufsize, void* data)
@@ -247,28 +251,84 @@ namespace Lumos
         endSingleTimeCommands(cmdbuf);
     }
 
-    void Renderer::copyBufferToImage(Buffer& buffer, VkImage image, uint32_t width, uint32_t height)
+    void Renderer::transitionImageLayout(const Image& image,
+                                         VkImageLayout oldlayout,
+                                         VkImageLayout newlayout)
     {
         VkCommandBuffer cmdbuf = beginSingleTimeCommands();
-        VkBufferImageCopy region {
-            .bufferOffset = 0,
-            .bufferRowLength = 0,
-            .bufferImageHeight = 0,
-            .imageSubresource {
-                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                .mipLevel = 0,
-                .baseArrayLayer = 0,
-                .layerCount = 1
-            },
-            .imageOffset = {0, 0, 0},
-            .imageExtent = {width, height, 1}
+        VkImageMemoryBarrier barrier {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = 0,
+            .dstAccessMask = 0,
+            .oldLayout = oldlayout,
+            .newLayout = newlayout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image.image(),
+            .subresourceRange = image.fullrange()
         };
+        VkPipelineStageFlags sourcestage;
+        VkPipelineStageFlags destinationstage;
+        if (oldlayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+            newlayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+            barrier.srcAccessMask = 0;
+            barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            sourcestage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+            destinationstage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+        } else if (oldlayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL &&
+                   newlayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+            sourcestage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+            destinationstage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        } else {
+            throw std::invalid_argument("unsupported layout transition!");
+        }
+        vkCmdPipelineBarrier(cmdbuf,
+                             sourcestage, destinationstage,
+                             0,
+                             0, nullptr,
+                             0, nullptr,
+                             1, &barrier);
+        endSingleTimeCommands(cmdbuf);
+    }
+
+
+    void Renderer::copyBufferToImage(const Buffer& buffer, const Image& image, uint32_t levelcount, std::span<const VkDeviceSize> leveloffsets)
+    {
+        const ImageDescription& desc = image.description();
+        assert(levelcount <= desc.miplevels);
+        assert(leveloffsets.size() == levelcount);
+
+        std::vector<VkBufferImageCopy> regions;
+        regions.reserve(levelcount);
+        for (uint32_t i = 0; i < levelcount; ++i) {
+            regions.push_back({
+                    .bufferOffset = leveloffsets[i],
+                    .bufferRowLength = 0,
+                    .bufferImageHeight = 0,
+                    .imageSubresource {
+                        .aspectMask = desc.aspect,
+                        .mipLevel = i,
+                        .baseArrayLayer = 0,
+                        .layerCount = desc.arraylayers
+                    },
+                    .imageOffset = {0, 0, 0},
+                    .imageExtent = {
+                        .width = std::max(1u, desc.width >> i),
+                        .height = std::max(1u, desc.height >> i),
+                        .depth = 1
+                    }
+            });
+        }
+        VkCommandBuffer cmdbuf = beginSingleTimeCommands();
         vkCmdCopyBufferToImage(cmdbuf,
                                buffer.buffer(),
-                               image,
+                               image.image(),
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               1,
-                               &region);
+                               static_cast<uint32_t>(regions.size()),
+                               regions.data());
         endSingleTimeCommands(cmdbuf);
     }
 
@@ -391,7 +451,7 @@ namespace Lumos
 
         VkRenderingAttachmentInfo depthinfo {
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = m_depthimage->imageview(),
+            .imageView = m_depthimage.imageview(),
             .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
             .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
@@ -468,6 +528,38 @@ namespace Lumos
         vkCmdPipelineBarrier2(cmdbuf, &dependecyinfo);
     }
 
+    void Renderer::transitionImage(VkCommandBuffer cmdbuf, Image& image,
+                                   VkImageAspectFlags aspect,
+                                   VkImageLayout oldlayout, VkImageLayout newlayout,
+                                   VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
+                                   VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst)
+    {
+        VkImageMemoryBarrier2 barrier {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = stagesrc,
+            .srcAccessMask = accesssrc,
+            .dstStageMask = stagedst,
+            .dstAccessMask = accessdst,
+            .oldLayout = oldlayout,
+            .newLayout = newlayout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image.image(),
+            .subresourceRange = image.fullrange()
+        };
+
+        VkDependencyInfo dependecyinfo {
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .dependencyFlags = {},
+            .imageMemoryBarrierCount = 1,
+            .pImageMemoryBarriers = &barrier
+        };
+
+        vkCmdPipelineBarrier2(cmdbuf, &dependecyinfo);
+
+    }
+
+
     void Renderer::recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata)
     {
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
@@ -475,7 +567,7 @@ namespace Lumos
                 VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        transitionImage(cmdbuf, m_depthimage->image(),
+        transitionImage(cmdbuf, m_depthimage.image(),
                 VK_IMAGE_ASPECT_DEPTH_BIT,
                 VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT_KHR | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
@@ -917,14 +1009,29 @@ namespace Lumos
         VkCheck(vkDeviceWaitIdle(m_device->device()));
         auto replacement = std::make_unique<SwapChain>(*m_device, m_window, m_config, m_swapchain->swapchain());
         m_swapchain = std::move(replacement);
-        auto depthimage = std::make_unique<Image>(*m_device,
-                m_swapchain->extent().width, m_swapchain->extent().height,
-                m_depthformat,
-                VK_IMAGE_TILING_OPTIMAL,
-                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                VK_IMAGE_ASPECT_DEPTH_BIT);
-        m_depthimage = std::move(depthimage);
+        auto image = Image::create(*m_device, {
+                .width = m_swapchain->extent().width,
+                .height = m_swapchain->extent().height,
+                .format = m_depthformat,
+                .usageflags = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+                .tiling = VK_IMAGE_TILING_OPTIMAL
+                });
+        if (!image) {
+            LS_LOG_VK_ERROR(m_consolelogger, image.error());
+            m_initialized = false;
+            return;
+        }
+        m_depthimage = std::move(*image);
+
+        // auto depthimage = std::make_unique<Image>(*m_device,
+        //         m_swapchain->extent().width, m_swapchain->extent().height,
+        //         m_depthformat,
+        //         VK_IMAGE_TILING_OPTIMAL,
+        //         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        //         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        //         VK_IMAGE_ASPECT_DEPTH_BIT);
+        // m_depthimage = std::move(depthimage);
         m_framebufferresized = false;
     }
 

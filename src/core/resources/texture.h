@@ -23,7 +23,7 @@ namespace Lumos
     private:
         uint32_t m_width;
         uint32_t m_height;
-        std::unique_ptr<Image> m_image;
+        Image m_image;
         std::unique_ptr<Sampler> m_sampler;
     };
 } //namespace Lumos

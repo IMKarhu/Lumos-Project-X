@@ -1,33 +1,53 @@
 #pragma once
+#include <expected>
 #include <vulkan/vulkan.h>
+
+#include "vkunique.h"
 
 namespace Lumos
 {
+    struct ImageDescription
+    {
+        uint32_t width = 1;
+        uint32_t height = 1;
+        VkFormat format = VK_FORMAT_UNDEFINED;
+        VkImageUsageFlags usageflags = 0;
+        VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        uint32_t miplevels = 1;
+        uint32_t arraylayers = 1;
+        VkImageViewType viewtype = VK_IMAGE_VIEW_TYPE_2D;
+        VkImageCreateFlags flags = 0;
+        VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
+        VkImageTiling tiling = VK_IMAGE_TILING_OPTIMAL;
+        VkMemoryPropertyFlags properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    };
     class Device;
     class Image
     {
     public:
-        Image(Device& device,
-              uint32_t width,
-              uint32_t height,
-              VkFormat format,
-              VkImageTiling tiling,
-              VkImageUsageFlags usageflags,
-              VkMemoryPropertyFlags properties,
-              VkImageAspectFlags aspectflags);
+        static std::expected<Image, VkResult> create(Device& device, const ImageDescription& imagedesc);
 
-        ~Image();
+        Image() = default;
+        Image(Image&& other) noexcept = default;
+        Image& operator=(Image&& other) noexcept = default;
 
         Image(const Image&) = delete;
         Image& operator=(const Image&) = delete;
 
-        [[nodiscard]] VkImage image() const;
-        [[nodiscard]] VkImageView imageview() const;
+        [[nodiscard]] VkImage image() const noexcept;
+        [[nodiscard]] VkImageView imageview() const noexcept;
+        const ImageDescription& description() const noexcept;
+        VkImageSubresourceRange fullrange() const noexcept;
+
+        std::expected<UniqueImageView, VkResult> createView(VkDevice device, uint32_t basemip, uint32_t mipcount,
+                uint32_t baselayer, uint32_t layercount, VkImageViewType type) const;
 
     private:
-        Device* m_device = nullptr;
-        VkImageView m_imageview = VK_NULL_HANDLE;
-        VkImage m_image = VK_NULL_HANDLE;
-        VkDeviceMemory m_memory = VK_NULL_HANDLE;
+        Image(UniqueDeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description);
+
+        UniqueDeviceMemory m_memory;
+        UniqueImage m_image;
+        UniqueImageView m_imageview;
+        ImageDescription m_description;
     };
 } //namespace Lumos

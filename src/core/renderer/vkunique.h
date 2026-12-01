@@ -81,5 +81,7 @@ namespace Lumos
     using UniqueCommandPool = VkUnique<VkCommandPool, vkDestroyCommandPool>;
     using UniqueBuffer = VkUnique<VkBuffer, vkDestroyBuffer>;
     using UniqueDeviceMemory = VkUnique<VkDeviceMemory, vkFreeMemory>;
+    using UniqueImage = VkUnique<VkImage, vkDestroyImage>;
+    using UniqueImageView = VkUnique<VkImageView, vkDestroyImageView>;
 
 }
