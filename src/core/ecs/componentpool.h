@@ -4,6 +4,7 @@
 #include <print>
 #include <unordered_map>
 #include <vector>
+#include <span>
 
 using Entity = uint32_t;
 
@@ -16,17 +17,19 @@ namespace ECS {
             virtual size_t size() const = 0;
             virtual Entity getEntity(size_t index) = 0;
             virtual void removeEntity(Entity ent) = 0;
+            virtual std::span<const Entity> entities() const = 0;
         private:
     };
 
     template<typename T>
-    class ComponentPool : public IComponentPool
+    class ComponentPool final : public IComponentPool
     {
         public:
-            ComponentPool() {
-            }
+            ComponentPool() {}
 
-            size_t size() const override { return m_components.size(); }
+            size_t size() const override {
+                return m_components.size();
+            }
 
             inline void add(Entity ent, const T& component) {
                 if(has(ent)) {
@@ -61,7 +64,9 @@ namespace ECS {
                 m_entityToIndex.erase(ent);
             }
 
-            void removeEntity(Entity ent) override { remove(ent); }
+            void removeEntity(Entity ent) override {
+                remove(ent);
+            }
 
             inline bool has(Entity ent) const {
                 return m_entityToIndex.contains(ent);
@@ -75,7 +80,7 @@ namespace ECS {
                 return m_entities.at(index);
             }
 
-            inline const std::vector<Entity>& entities() const {
+            std::span<const Entity> entities() const override {
                 return m_entities;
             }
 
