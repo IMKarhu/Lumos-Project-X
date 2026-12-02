@@ -13,14 +13,17 @@
 
 namespace Lumos
 {
+    class Game;
     class LumosEngine
     {
     public:
         LumosEngine();
         void initEngine(int width, int height, const std::string& name);
-        void run();
+        void run(Game& game);
         void update(double dt);
         void render(Ecs& ecs);
+        void setTimeScale(double scale);
+        void setFixedRate(double hz);
 
         ResourceManager* resourceManager() const;
         Window* window() const;
@@ -37,6 +40,9 @@ namespace Lumos
         bool m_running = true;
         std::chrono::steady_clock::time_point m_lastframe;
         bool m_firstframe = true;
+        double m_fixeddelta = 1 / 60.0;
+        double m_accumulator = 0.0;
+        double m_timescale = 1.0;
 
         std::unique_ptr<Window> m_window;
         std::unique_ptr<Renderer> m_renderer;

@@ -49,6 +49,11 @@ struct BaseColor
     glm::vec4 color{1.0f};
 };
 
+struct Telegraph
+{
+    float amount = 0.0f;
+};
+
 struct Projectile
 {
     glm::vec3 velocity{0.0f};
@@ -58,7 +63,18 @@ struct Projectile
     float knockback = 7.0f;
 };
 
-enum class EnemyState
+// marks projectiles fired by enemies: they hit the player, not other enemies
+struct EnemyProjectile
+{
+};
+
+struct Knockback
+{
+    glm::vec3 velocity{0.0f};
+    float decay = 8.0f;
+};
+
+enum class AIState
 {
     Idle,
     Chase,
@@ -67,25 +83,52 @@ enum class EnemyState
     Recover
 };
 
-struct MeleeEnemy
+struct AINavigator
 {
-    EnemyState state = EnemyState::Idle;
-    float timer = 0.0f;
-
     float speed = 3.2f;
+    glm::vec3 destination{0.0f};
+    bool hasdestination = false;
+    std::vector<glm::ivec2> path;
+    size_t pathindex = 0;
+    float repathtimer = 0.0f;
+    float repathinterval = 0.4f;
+};
+
+struct AI
+{
+    AIState state = AIState::Idle;
+    float timer = 0.0f;
     float detectradius = 12.0f;
-    float attackrange = 1.4f;
-    float windupduration = 0.45f;
+    float leashradius = 18.0f;
+    float preferreddistance = 1.2f;
+};
+
+struct MeleeAttack
+{
+    float range = 1.4f;
+    float windup = 0.45f;
     float lungeduration = 0.2f;
     float lungespeed = 9.0f;
     float recoverduration = 0.6f;
     float damage = 1.0f;
+    float knockback = 8.0f;
+    glm::vec3 direction{0.0f};
+    float timer = 0.0f;
+    bool hit = false;
+    enum class Phase
+    {
+        Ready,
+        Windup,
+        Lunge
+    } phase = Phase::Ready;
+};
 
-    glm::vec3 lungedirection{0.0f};
-    bool lungehit = false;
-    glm::vec3 knockback{0.0f};
-
-    std::vector<glm::ivec2> path;
-    size_t pathindex = 0;
-    float repathtimer = 0.0f;
+struct RangedAttack
+{
+    float range = 7.0f;
+    float windup = 0.6f;
+    float cooldown = 1.5f;
+    float projectilespeed = 7.0f;
+    float damage = 1.0f;
+    float timer = 0.0f;
 };

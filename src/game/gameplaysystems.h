@@ -15,12 +15,17 @@ glm::vec3 mouseAimPoint(const Ecs& ecs, const Lumos::Input& input, const Lumos::
 
 void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt);
 void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt);
-void updateEnemies(Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateAI(Ecs& ecs, float dt);
+void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt);
 void updateHealth(Ecs& ecs, float dt);
 void updateVisuals(Ecs& ecs);
 void updateCameraFollow(Ecs& ecs, const Lumos::Input& input, float dt);
 
 uint32_t spawnMeleeEnemy(Ecs& ecs, glm::vec3 position);
+uint32_t spawnRangedEnemy(Ecs& ecs, glm::vec3 position);
 size_t enemyCount(const Ecs& ecs);
 
 void drawHud(Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw);

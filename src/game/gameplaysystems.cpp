@@ -66,18 +66,32 @@ namespace
         return ecs.hasComponent<Health>(ent) && ecs.getComponent<Health>(ent).invulnerabletimer > 0.0f;
     }
 
-    void spawnBolt(Ecs& ecs, glm::vec3 position, glm::vec3 direction)
+    struct BoltSpawn
     {
-        auto bolt = ecs.createEntity("firebolt");
+        glm::vec3 position;
+        glm::vec3 direction;
+        float speed;
+        float damage;
+        bool hostile;
+    };
+
+    void spawnBolt(Ecs& ecs, const BoltSpawn& spawn)
+    {
+        auto bolt = ecs.createEntity(spawn.hostile ? "enemybolt" : "firebolt");
         Lumos::Transform3D transform;
-        transform.position = position;
+        transform.position = spawn.position;
         transform.scale = glm::vec3(0.25f);
-        transform.rotation.y = glm::degrees(std::atan2(direction.x, direction.z));
+        transform.rotation.y = glm::degrees(std::atan2(spawn.direction.x, spawn.direction.z));
         ecs.addComponent(bolt, transform);
-        ecs.addComponent(bolt, Lumos::CubeMesh{{1.0f, 0.55f, 0.15f, 1.0f}, 1.0f});
+        const glm::vec4 color = spawn.hostile ? glm::vec4{0.6f, 0.3f, 1.0f, 1.0f} : glm::vec4{1.0f, 0.55f, 0.15f, 1.0f};
+        ecs.addComponent(bolt, Lumos::CubeMesh{color, 1.0f});
         Projectile projectile;
-        projectile.velocity = direction * 14.0f;
+        projectile.velocity = spawn.direction * spawn.speed;
+        projectile.damage = spawn.damage;
         ecs.addComponent(bolt, projectile);
+        if (spawn.hostile) {
+            ecs.addComponent(bolt, EnemyProjectile{});
+        }
     }
 
     void damage(Ecs& ecs, Entity target, float amount, glm::vec3 knockback)
@@ -90,11 +104,36 @@ namespace
         health.flashtimer = 0.12f;
         if (ecs.hasComponent<PlayerController>(target)) {
             health.invulnerabletimer = 0.8f;
-            ecs.getComponent<PlayerController>(target).knockback += knockback;
         }
-        if (ecs.hasComponent<MeleeEnemy>(target)) {
-            ecs.getComponent<MeleeEnemy>(target).knockback += knockback;
+        if (ecs.hasComponent<Knockback>(target)) {
+            ecs.getComponent<Knockback>(target).velocity += knockback;
         }
+    }
+
+    void setTelegraph(Ecs& ecs, Entity ent, float amount)
+    {
+        if (ecs.hasComponent<Telegraph>(ent)) {
+            ecs.getComponent<Telegraph>(ent).amount = amount;
+        }
+    }
+
+    struct PlayerInfo
+    {
+        bool exists = false;
+        Entity entity = 0;
+        glm::vec3 position{0.0f};
+        float radius = 0.3f;
+    };
+
+    PlayerInfo playerInfo(const Ecs& ecs)
+    {
+        PlayerInfo info;
+        info.exists = findPlayer(ecs, info.entity);
+        if (info.exists) {
+            info.position = ecs.getComponent<Lumos::Transform3D>(info.entity).position;
+            info.radius = radiusOf(ecs, info.entity, 0.3f);
+        }
+        return info;
     }
 }
 
@@ -163,7 +202,6 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
     const bool dashpressed = input.keyPressed(GLFW_KEY_SPACE) || input.keyPressed(GLFW_KEY_LEFT_SHIFT);
     const bool firing = input.mouseDown(GLFW_MOUSE_BUTTON_LEFT);
 
-    struct BoltSpawn { glm::vec3 position; glm::vec3 direction; };
     std::vector<BoltSpawn> spawns;
 
     for (auto [ent, player, transform] : ecs.each<PlayerController, Lumos::Transform3D>()) {
@@ -193,35 +231,35 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
         }
 
         const glm::vec3 previous = transform.position;
-        transform.position = grid.moveAndSlide(transform.position, radius, (player.velocity + player.knockback) * dt);
+        transform.position = grid.moveAndSlide(transform.position, radius, player.velocity * dt);
         if (dt > 0.0f && player.dashtimer <= 0.0f) {
             // drop the velocity a wall absorbed, so it doesn't build up while pushing into it
-            const glm::vec3 actual = (transform.position - previous) / dt - player.knockback;
+            const glm::vec3 actual = (transform.position - previous) / dt;
             if (glm::length(actual) < glm::length(player.velocity)) {
                 player.velocity = actual;
             }
         }
-        player.knockback *= std::exp(-10.0f * dt);
 
         if (firing && player.firetimer <= 0.0f) {
             player.firetimer = player.firecooldown;
             const glm::vec3 start = transform.position + player.aimdirection * (radius + 0.2f);
-            spawns.push_back({{start.x, bolt_height, start.z}, player.aimdirection});
+            spawns.push_back({{start.x, bolt_height, start.z}, player.aimdirection, 14.0f, 1.0f, false});
         }
     }
 
     // spawned after the loop: adding components can reallocate the pools the loop references
     for (const auto& spawn : spawns) {
         if (!grid.overlaps(spawn.position, 0.15f)) {
-            spawnBolt(ecs, spawn.position, spawn.direction);
+            spawnBolt(ecs, spawn);
         }
     }
 }
 
 void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
 {
-    for (auto [ent, projectile, transform] : ecs.each<Projectile, Lumos::Transform3D>()) {
+    const PlayerInfo player = playerInfo(ecs);
 
+    for (auto [ent, projectile, transform] : ecs.each<Projectile, Lumos::Transform3D>()) {
         projectile.lifetime -= dt;
         transform.position += projectile.velocity * dt;
         if (projectile.lifetime <= 0.0f || grid.overlaps(transform.position, projectile.radius)) {
@@ -229,12 +267,25 @@ void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
             continue;
         }
 
-        for (auto target : ecs.view<MeleeEnemy, Lumos::Transform3D>()) {
-            const auto& targettransform = ecs.getComponent<Lumos::Transform3D>(target);
+        const glm::vec3 push = safeNormalize(flat(projectile.velocity), {0.0f, 0.0f, 1.0f}) * projectile.knockback;
+
+        if (ecs.hasComponent<EnemyProjectile>(ent)) {
+            if (!player.exists) {
+                continue;
+            }
+            const float reach = projectile.radius + player.radius;
+            const glm::vec3 offset = flat(player.position - transform.position);
+            if (glm::dot(offset, offset) < reach * reach) {
+                damage(ecs, player.entity, projectile.damage, push);
+                ecs.queueDestroy(ent);
+            }
+            continue;
+        }
+
+        for (auto [target, ai, targettransform] : ecs.each<AI, Lumos::Transform3D>()) {
             const float reach = projectile.radius + radiusOf(ecs, target, 0.35f);
             const glm::vec3 offset = flat(targettransform.position - transform.position);
             if (glm::dot(offset, offset) < reach * reach) {
-                const glm::vec3 push = safeNormalize(flat(projectile.velocity), {0.0f, 0.0f, 1.0f}) * projectile.knockback;
                 damage(ecs, target, projectile.damage, push);
                 ecs.queueDestroy(ent);
                 break;
@@ -243,111 +294,202 @@ void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
     }
 }
 
-void updateEnemies(Ecs& ecs, const CollisionGrid& grid, float dt)
+void updateAI(Ecs& ecs, float dt)
 {
-    Entity player = 0;
-    const bool hasplayer = findPlayer(ecs, player);
-    const glm::vec3 playerposition = hasplayer ? ecs.getComponent<Lumos::Transform3D>(player).position : glm::vec3(0.0f);
-    const float playerradius = hasplayer ? radiusOf(ecs, player, 0.3f) : 0.0f;
+    const PlayerInfo player = playerInfo(ecs);
 
+    for (auto [ent, ai, transform] : ecs.each<AI, Lumos::Transform3D>()) {
+        const glm::vec3 toplayer = flat(player.position - transform.position);
+        const float distance = glm::length(toplayer);
+        AINavigator* navigator = ecs.hasComponent<AINavigator>(ent) ? &ecs.getComponent<AINavigator>(ent) : nullptr;
+
+        switch (ai.state) {
+        case AIState::Idle:
+            if (player.exists && distance < ai.detectradius) {
+                ai.state = AIState::Chase;
+            }
+            break;
+
+        case AIState::Chase:
+            if (!player.exists || distance > ai.leashradius) {
+                ai.state = AIState::Idle;
+            }
+            break;
+
+        case AIState::Windup:
+        case AIState::Lunge:
+            break;
+
+        case AIState::Recover:
+            ai.timer -= dt;
+            if (ai.timer <= 0.0f) {
+                ai.state = AIState::Chase;
+            }
+            break;
+        }
+
+        if (navigator) {
+            // walk toward the player until at the preferred distance; stand still while attacking
+            navigator->hasdestination = ai.state == AIState::Chase && distance > ai.preferreddistance;
+            navigator->destination = player.position;
+        }
+        if (ai.state != AIState::Windup && ai.state != AIState::Lunge) {
+            setTelegraph(ecs, ent, 0.0f);
+        }
+        if (player.exists && distance > 1e-4f && ai.state != AIState::Lunge) {
+            transform.rotation.y = glm::degrees(std::atan2(toplayer.x, toplayer.z));
+        }
+    }
+}
+
+void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt)
+{
+    for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform3D>()) {
+        if (!navigator.hasdestination) {
+            navigator.path.clear();
+            navigator.pathindex = 0;
+            navigator.repathtimer = 0.0f;
+            continue;
+        }
+
+        navigator.repathtimer -= dt;
+        if (navigator.repathtimer <= 0.0f) {
+            navigator.repathtimer = navigator.repathinterval;
+            navigator.path = findPath(grid, grid.cellAt(transform.position), grid.cellAt(navigator.destination));
+            navigator.pathindex = 0;
+        }
+
+        glm::vec3 target = navigator.destination;
+        while (navigator.pathindex < navigator.path.size()) {
+            const glm::ivec2 cell = navigator.path[navigator.pathindex];
+            const glm::vec3 waypoint{static_cast<float>(cell.x), transform.position.y, static_cast<float>(cell.y)};
+            if (glm::length(flat(waypoint - transform.position)) < 0.2f) {
+                ++navigator.pathindex;
+                continue;
+            }
+            // the last cell is the destination's own cell: head for the destination directly
+            if (navigator.pathindex + 1 < navigator.path.size()) {
+                target = waypoint;
+            }
+            break;
+        }
+
+        const glm::vec3 velocity = safeNormalize(flat(target - transform.position), glm::vec3(0.0f)) * navigator.speed;
+        transform.position = grid.moveAndSlide(transform.position, radiusOf(ecs, ent, 0.35f), velocity * dt);
+    }
+}
+
+void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
+{
+    const PlayerInfo player = playerInfo(ecs);
     struct Hit { glm::vec3 knockback; float amount; };
     std::vector<Hit> hits;
 
-    for (auto [ent, enemy, transform] : ecs.each<MeleeEnemy, Lumos::Transform3D>()) {
+    for (auto [ent, ai, melee, transform] : ecs.each<AI, MeleeAttack, Lumos::Transform3D>()) {
+        const glm::vec3 toplayer = flat(player.position - transform.position);
+        const float distance = glm::length(toplayer);
         const float radius = radiusOf(ecs, ent, 0.35f);
 
-        const glm::vec3 toplayer = flat(playerposition - transform.position);
-        const float distance = glm::length(toplayer);
-        glm::vec3 velocity{0.0f};
-        enemy.timer -= dt;
+        if (melee.phase == MeleeAttack::Phase::Ready && ai.state == AIState::Chase && player.exists && distance < melee.range) {
+            melee.phase = MeleeAttack::Phase::Windup;
+            melee.timer = melee.windup;
+            ai.state = AIState::Windup;
+        }
 
-        switch (enemy.state) {
-        case EnemyState::Idle:
-            if (hasplayer && distance < enemy.detectradius) {
-                enemy.state = EnemyState::Chase;
-                enemy.repathtimer = 0.0f;
+        switch (melee.phase) {
+        case MeleeAttack::Phase::Ready:
+            break;
+
+        case MeleeAttack::Phase::Windup:
+            melee.timer -= dt;
+            melee.direction = safeNormalize(toplayer, melee.direction);
+            setTelegraph(ecs, ent, 1.0f - std::clamp(melee.timer / melee.windup, 0.0f, 1.0f));
+            if (melee.timer <= 0.0f) {
+                melee.phase = MeleeAttack::Phase::Lunge;
+                melee.timer = melee.lungeduration;
+                melee.hit = false;
+                ai.state = AIState::Lunge;
             }
             break;
 
-        case EnemyState::Chase: {
-            if (!hasplayer || distance > enemy.detectradius * 1.5f) {
-                enemy.state = EnemyState::Idle;
-                break;
-            }
-            if (distance < enemy.attackrange) {
-                enemy.state = EnemyState::Windup;
-                enemy.timer = enemy.windupduration;
-                break;
-            }
-            enemy.repathtimer -= dt;
-            if (enemy.repathtimer <= 0.0f) {
-                enemy.repathtimer = 0.4f;
-                enemy.path = findPath(grid, grid.cellAt(transform.position), grid.cellAt(playerposition));
-                enemy.pathindex = 0;
-            }
-            glm::vec3 target = playerposition;
-            while (enemy.pathindex < enemy.path.size()) {
-                const glm::ivec2 cell = enemy.path[enemy.pathindex];
-                const glm::vec3 waypoint{static_cast<float>(cell.x), transform.position.y, static_cast<float>(cell.y)};
-                if (glm::length(flat(waypoint - transform.position)) < 0.2f) {
-                    ++enemy.pathindex;
-                    continue;
+        case MeleeAttack::Phase::Lunge:
+            melee.timer -= dt;
+            setTelegraph(ecs, ent, 1.0f);
+            transform.position = grid.moveAndSlide(transform.position, radius, melee.direction * melee.lungespeed * dt);
+            if (player.exists && !melee.hit) {
+                const float reach = radius + player.radius + 0.1f;
+                const glm::vec3 offset = flat(player.position - transform.position);
+                if (glm::dot(offset, offset) < reach * reach) {
+                    melee.hit = true;
+                    hits.push_back({melee.direction * melee.knockback, melee.damage});
                 }
-                // the last cell is the player's own cell: head for the player directly
-                if (enemy.pathindex + 1 < enemy.path.size()) {
-                    target = waypoint;
-                }
-                break;
             }
-            velocity = safeNormalize(flat(target - transform.position), {0.0f, 0.0f, 0.0f}) * enemy.speed;
-            break;
-        }
-
-        case EnemyState::Windup:
-            enemy.lungedirection = safeNormalize(toplayer, enemy.lungedirection);
-            if (enemy.timer <= 0.0f) {
-                enemy.state = EnemyState::Lunge;
-                enemy.timer = enemy.lungeduration;
-                enemy.lungehit = false;
-            }
-            break;
-
-        case EnemyState::Lunge:
-            velocity = enemy.lungedirection * enemy.lungespeed;
-            if (hasplayer && !enemy.lungehit && distance < radius + playerradius + 0.1f) {
-                enemy.lungehit = true;
-                hits.push_back({enemy.lungedirection * 8.0f, enemy.damage});
-            }
-            if (enemy.timer <= 0.0f) {
-                enemy.state = EnemyState::Recover;
-                enemy.timer = enemy.recoverduration;
-            }
-            break;
-
-        case EnemyState::Recover:
-            if (enemy.timer <= 0.0f) {
-                enemy.state = EnemyState::Chase;
-                enemy.repathtimer = 0.0f;
+            if (melee.timer <= 0.0f) {
+                melee.phase = MeleeAttack::Phase::Ready;
+                ai.state = AIState::Recover;
+                ai.timer = melee.recoverduration;
             }
             break;
         }
-
-        if (glm::length(toplayer) > 1e-4f && enemy.state != EnemyState::Lunge) {
-            transform.rotation.y = glm::degrees(std::atan2(toplayer.x, toplayer.z));
-        }
-        transform.position = grid.moveAndSlide(transform.position, radius, (velocity + enemy.knockback) * dt);
-        enemy.knockback *= std::exp(-8.0f * dt);
     }
 
     for (const auto& hit : hits) {
-        damage(ecs, player, hit.amount, hit.knockback);
+        damage(ecs, player.entity, hit.amount, hit.knockback);
+    }
+}
+
+void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
+{
+    const PlayerInfo player = playerInfo(ecs);
+    std::vector<BoltSpawn> spawns;
+
+    for (auto [ent, ai, ranged, transform] : ecs.each<AI, RangedAttack, Lumos::Transform3D>()) {
+        // an entity with both attacks: the melee one owns the windup once it has started
+        if (ecs.hasComponent<MeleeAttack>(ent) && ecs.getComponent<MeleeAttack>(ent).phase != MeleeAttack::Phase::Ready) {
+            continue;
+        }
+        const glm::vec3 toplayer = flat(player.position - transform.position);
+        const float distance = glm::length(toplayer);
+
+        if (ai.state == AIState::Chase && player.exists && distance <= ranged.range) {
+            ai.state = AIState::Windup;
+            ranged.timer = ranged.windup;
+        }
+        if (ai.state != AIState::Windup) {
+            continue;
+        }
+
+        ranged.timer -= dt;
+        setTelegraph(ecs, ent, 1.0f - std::clamp(ranged.timer / ranged.windup, 0.0f, 1.0f));
+        if (ranged.timer <= 0.0f) {
+            const glm::vec3 direction = safeNormalize(toplayer, glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::vec3 start = transform.position + direction * (radiusOf(ecs, ent, 0.35f) + 0.2f);
+            spawns.push_back({{start.x, bolt_height, start.z}, direction, ranged.projectilespeed, ranged.damage, true});
+            ai.state = AIState::Recover;
+            ai.timer = ranged.cooldown;
+        }
+    }
+
+    for (const auto& spawn : spawns) {
+        if (!grid.overlaps(spawn.position, 0.15f)) {
+            spawnBolt(ecs, spawn);
+        }
+    }
+}
+
+void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt)
+{
+    for (auto [ent, knockback, transform] : ecs.each<Knockback, Lumos::Transform3D>()) {
+        if (glm::dot(knockback.velocity, knockback.velocity) > 1e-6f) {
+            transform.position = grid.moveAndSlide(transform.position, radiusOf(ecs, ent, 0.3f), knockback.velocity * dt);
+        }
+        knockback.velocity *= std::exp(-knockback.decay * dt);
     }
 }
 
 void updateHealth(Ecs& ecs, float dt)
 {
-    for (auto ent : ecs.view<Health>()) {
-        auto& health = ecs.getComponent<Health>(ent);
+    for (auto [ent, health] : ecs.each<Health>()) {
         health.invulnerabletimer = std::max(0.0f, health.invulnerabletimer - dt);
         health.flashtimer = std::max(0.0f, health.flashtimer - dt);
         if (health.current > 0.0f) {
@@ -360,7 +502,9 @@ void updateHealth(Ecs& ecs, float dt)
             auto& player = ecs.getComponent<PlayerController>(ent);
             transform.position = {0.0f, 0.6f, 0.0f};
             player.velocity = glm::vec3(0.0f);
-            player.knockback = glm::vec3(0.0f);
+            if (ecs.hasComponent<Knockback>(ent)) {
+                ecs.getComponent<Knockback>(ent).velocity = glm::vec3(0.0f);
+            }
             health.current = health.max;
             health.invulnerabletimer = 1.5f;
         } else {
@@ -372,21 +516,17 @@ void updateHealth(Ecs& ecs, float dt)
 void updateVisuals(Ecs& ecs)
 {
     const glm::vec4 white{1.0f};
-    const glm::vec4 telegraph{1.0f, 0.85f, 0.5f, 1.0f};
+    const glm::vec4 telegraphcolor{1.0f, 0.85f, 0.5f, 1.0f};
 
     for (auto [ent, base, mesh] : ecs.each<BaseColor, Lumos::CubeMesh>()) {
         mesh.color = base.color;
         mesh.emissive = 0.0f;
 
-        if (ecs.hasComponent<MeleeEnemy>(ent)) {
-            const auto& enemy = ecs.getComponent<MeleeEnemy>(ent);
-            if (enemy.state == EnemyState::Windup) {
-                const float t = 1.0f - std::clamp(enemy.timer / enemy.windupduration, 0.0f, 1.0f);
-                mesh.color = glm::mix(base.color, telegraph, t);
-                mesh.emissive = t;
-            } else if (enemy.state == EnemyState::Lunge) {
-                mesh.color = telegraph;
-                mesh.emissive = 1.0f;
+        if (ecs.hasComponent<Telegraph>(ent)) {
+            const float amount = ecs.getComponent<Telegraph>(ent).amount;
+            if (amount > 0.0f) {
+                mesh.color = glm::mix(base.color, telegraphcolor, amount);
+                mesh.emissive = amount;
             }
         }
         if (ecs.hasComponent<PlayerController>(ent) && ecs.getComponent<PlayerController>(ent).dashtimer > 0.0f) {
@@ -401,18 +541,13 @@ void updateVisuals(Ecs& ecs)
 
 void updateCameraFollow(Ecs& ecs, const Lumos::Input& input, float dt)
 {
-    Entity player = 0;
-    const bool hasplayer = findPlayer(ecs, player);
-    const glm::vec3 playerposition = hasplayer ? ecs.getComponent<Lumos::Transform3D>(player).position : glm::vec3(0.0f);
+    const PlayerInfo player = playerInfo(ecs);
 
-    for (auto ent : ecs.view<CameraFollow, Lumos::Camera>()) {
-        const auto& follow = ecs.getComponent<CameraFollow>(ent);
-        auto& camera = ecs.getComponent<Lumos::Camera>(ent);
-
-        if (hasplayer) {
+    for (auto [ent, follow, camera] : ecs.each<CameraFollow, Lumos::Camera>()) {
+        if (player.exists) {
             // frame-rate independent smoothing
             const float blend = 1.0f - std::exp(-follow.followspeed * dt);
-            camera.target += (playerposition - camera.target) * blend;
+            camera.target += (player.position - camera.target) * blend;
         }
 
         const float scroll = input.scrollDelta();
@@ -423,26 +558,51 @@ void updateCameraFollow(Ecs& ecs, const Lumos::Input& input, float dt)
     }
 }
 
+namespace
+{
+    Entity spawnEnemyBase(Ecs& ecs, const char* name, glm::vec3 position, glm::vec3 scale, glm::vec4 color, float maxhealth)
+    {
+        auto enemy = ecs.createEntity(name);
+        Lumos::Transform3D transform;
+        transform.position = position;
+        transform.scale = scale;
+        ecs.addComponent(enemy, transform);
+        ecs.addComponent(enemy, Lumos::CubeMesh{color});
+        ecs.addComponent(enemy, BaseColor{color});
+        ecs.addComponent(enemy, CircleCollider{0.35f});
+        ecs.addComponent(enemy, Health{maxhealth, maxhealth});
+        ecs.addComponent(enemy, Knockback{});
+        ecs.addComponent(enemy, Telegraph{});
+        return enemy;
+    }
+}
+
 uint32_t spawnMeleeEnemy(Ecs& ecs, glm::vec3 position)
 {
-    const glm::vec4 color{0.65f, 0.15f, 0.15f, 1.0f};
-    auto enemy = ecs.createEntity("meleeenemy");
-    Lumos::Transform3D transform;
-    transform.position = position;
-    transform.scale = {0.7f, 0.9f, 0.7f};
-    ecs.addComponent(enemy, transform);
-    ecs.addComponent(enemy, Lumos::CubeMesh{color});
-    ecs.addComponent(enemy, BaseColor{color});
-    ecs.addComponent(enemy, CircleCollider{0.35f});
-    ecs.addComponent(enemy, Health{});
-    ecs.addComponent(enemy, MeleeEnemy{});
+    auto enemy = spawnEnemyBase(ecs, "meleeenemy", position, {0.7f, 0.9f, 0.7f}, {0.65f, 0.15f, 0.15f, 1.0f}, 3.0f);
+    ecs.addComponent(enemy, AI{});
+    ecs.addComponent(enemy, AINavigator{});
+    ecs.addComponent(enemy, MeleeAttack{});
+    return enemy;
+}
+
+uint32_t spawnRangedEnemy(Ecs& ecs, glm::vec3 position)
+{
+    auto enemy = spawnEnemyBase(ecs, "rangedenemy", position, {0.6f, 1.1f, 0.6f}, {0.25f, 0.2f, 0.6f, 1.0f}, 2.0f);
+    AI ai;
+    ai.preferreddistance = 6.0f;
+    ecs.addComponent(enemy, ai);
+    AINavigator navigator;
+    navigator.speed = 2.5f;
+    ecs.addComponent(enemy, navigator);
+    ecs.addComponent(enemy, RangedAttack{});
     return enemy;
 }
 
 size_t enemyCount(const Ecs& ecs)
 {
     size_t count = 0;
-    for ([[maybe_unused]] auto ent : ecs.view<MeleeEnemy>()) {
+    for ([[maybe_unused]] auto ent : ecs.view<AI>()) {
         ++count;
     }
     return count;
@@ -453,9 +613,7 @@ void drawHud(Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw)
     debugdraw.circle({aimpoint.x, 0.02f, aimpoint.z}, 0.25f, {1.0f, 0.7f, 0.3f}, 16);
 
     // health pips above heads, three stacked lines so they read thicker
-    for (auto ent : ecs.view<Health, Lumos::Transform3D>()) {
-        const auto& health = ecs.getComponent<Health>(ent);
-        const auto& transform = ecs.getComponent<Lumos::Transform3D>(ent);
+    for (auto [ent, health, transform] : ecs.each<Health, Lumos::Transform3D>()) {
         const bool isplayer = ecs.hasComponent<PlayerController>(ent);
         const glm::vec3 full = isplayer ? glm::vec3(0.3f, 1.0f, 0.4f) : glm::vec3(1.0f, 0.3f, 0.25f);
         const glm::vec3 empty{0.25f, 0.25f, 0.25f};
@@ -491,17 +649,14 @@ void drawCollisionDebug(Ecs& ecs, const CollisionGrid& grid, Lumos::DebugDraw& d
             }
         }
     }
-    for (auto ent : ecs.view<CircleCollider, Lumos::Transform3D>()) {
-        const auto& collider = ecs.getComponent<CircleCollider>(ent);
-        const auto& transform = ecs.getComponent<Lumos::Transform3D>(ent);
+    for (auto [ent, collider, transform] : ecs.each<CircleCollider, Lumos::Transform3D>()) {
         debugdraw.circle({transform.position.x, 0.02f, transform.position.z}, collider.radius, collidercolor);
     }
-    for (auto ent : ecs.view<MeleeEnemy, Lumos::Transform3D>()) {
-        const auto& enemy = ecs.getComponent<MeleeEnemy>(ent);
-        glm::vec3 previous = ecs.getComponent<Lumos::Transform3D>(ent).position;
+    for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform3D>()) {
+        glm::vec3 previous = transform.position;
         previous.y = 0.05f;
-        for (size_t i = enemy.pathindex; i < enemy.path.size(); ++i) {
-            const glm::vec3 point{static_cast<float>(enemy.path[i].x), 0.05f, static_cast<float>(enemy.path[i].y)};
+        for (size_t i = navigator.pathindex; i < navigator.path.size(); ++i) {
+            const glm::vec3 point{static_cast<float>(navigator.path[i].x), 0.05f, static_cast<float>(navigator.path[i].y)};
             debugdraw.line(previous, point, pathcolor);
             previous = point;
         }

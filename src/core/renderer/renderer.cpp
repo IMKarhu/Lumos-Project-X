@@ -1200,7 +1200,6 @@ namespace Lumos
         };
         const auto attributes = Vertex::attributeDescription();
 
-        // cube triangles are CCW from outside, and stay CCW in Vulkan after the projection's Y flip
         auto pipeline = PipelineBuilder{}
         .shader(*shader)
         .vertexInput(bindings, attributes)

@@ -10,18 +10,22 @@ namespace Lumos
             if (e.action == GLFW_PRESS) {
                 m_keysdown.insert(e.key);
                 m_keyspressed.insert(e.key);
+                m_fixedkeyspressed.insert(e.key);
             } else if (e.action == GLFW_RELEASE) {
                 m_keysdown.erase(e.key);
                 m_keysreleased.insert(e.key);
+                m_fixedkeysreleased.insert(e.key);
             }
         });
         eventbus.subscribe<MouseClickEvent>([this](const MouseClickEvent& e) {
             if (e.action == GLFW_PRESS) {
                 m_buttonsdown.insert(e.button);
                 m_buttonspressed.insert(e.button);
+                m_fixedbuttonspressed.insert(e.button);
             } else if (e.action == GLFW_RELEASE) {
                 m_buttonsdown.erase(e.button);
                 m_buttonsreleased.insert(e.button);
+                m_fixedbuttonsreleased.insert(e.button);
             }
         });
         eventbus.subscribe<CursorMoveRawEvent>([this](const CursorMoveRawEvent& e) {
@@ -42,13 +46,27 @@ namespace Lumos
         m_scroll = 0.0f;
     }
 
+    void Input::beginFixedStep()
+    {
+        m_fixedStep = true;
+    }
+
+    void Input::endFixedStep()
+    {
+        m_fixedStep = false;
+        m_fixedkeyspressed.clear();
+        m_fixedkeysreleased.clear();
+        m_fixedbuttonspressed.clear();
+        m_fixedbuttonsreleased.clear();
+    }
+
     bool Input::keyDown(int key) const { return m_keysdown.contains(key); }
-    bool Input::keyPressed(int key) const { return m_keyspressed.contains(key); }
-    bool Input::keyReleased(int key) const { return m_keysreleased.contains(key); }
+    bool Input::keyPressed(int key) const { return m_fixedStep ? m_fixedkeyspressed.contains(key) : m_keyspressed.contains(key); }
+    bool Input::keyReleased(int key) const { return m_fixedStep ? m_fixedkeysreleased.contains(key) : m_keysreleased.contains(key); }
 
     bool Input::mouseDown(int button) const { return m_buttonsdown.contains(button); }
-    bool Input::mousePressed(int button) const { return m_buttonspressed.contains(button); }
-    bool Input::mouseReleased(int button) const { return m_buttonsreleased.contains(button); }
+    bool Input::mousePressed(int button) const { return m_fixedStep ? m_fixedbuttonspressed.contains(button) : m_buttonspressed.contains(button); }
+    bool Input::mouseReleased(int button) const { return m_fixedStep ? m_fixedbuttonsreleased.contains(button) : m_buttonsreleased.contains(button); }
 
     glm::vec2 Input::mousePosition() const { return m_mouseposition; }
     float Input::scrollDelta() const { return m_scroll; }

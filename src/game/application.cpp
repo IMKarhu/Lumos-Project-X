@@ -3,9 +3,8 @@
 #include "gamecomponents.h"
 #include "gameplaysystems.h"
 
-Application::Application()
-{
-}
+Application::Application() {}
+Application::~Application() {}
 
 void Application::initEngine()
 {
@@ -42,8 +41,8 @@ void Application::initEngine()
     // m_ecs.addComponent(ent, sprite);
 
     //test temporary scene: checkerboard floor, a few walls and a "witch" block
-    for (int z = -5; z <= 5; ++z) {
-        for (int x = -5; x <= 5; ++x) {
+    for (int z = -s_platformhalfsize; z <= s_platformhalfsize; ++z) {
+        for (int x = -s_platformhalfsize; x <= s_platformhalfsize; ++x) {
             auto tile = m_ecs.createEntity("floor");
             Lumos::Transform3D t;
             t.position = {static_cast<float>(x), -0.05f, static_cast<float>(z)};
@@ -55,7 +54,8 @@ void Application::initEngine()
             m_ecs.addComponent(tile, mesh);
         }
     }
-    const glm::ivec2 walls[] = { {-5, -5}, {-4, -5}, {-3, -5}, {-5, -4}, {-5, -3}, {3, 2}, {3, 3}, {2, 3} };
+    const glm::ivec2 walls[] = { {-5, -5}, {-4, -5}, {-3, -5}, {-5, -4}, {-5, -3}, {3, 2}, {3, 3}, {2, 3},
+                                 {-9, 6}, {-8, 6}, {-9, 7}, {8, -8}, {8, -7}, {9, -8}, {7, 8}, {8, 8}, {9, 8} };
     for (const auto& w : walls) {
         auto wall = m_ecs.createEntity("wall");
         Lumos::Transform3D t;
@@ -77,73 +77,76 @@ void Application::initEngine()
     m_ecs.addComponent(witch, PlayerController{});
     m_ecs.addComponent(witch, CircleCollider{0.3f});
     m_ecs.addComponent(witch, Health{});
+    m_ecs.addComponent(witch, Knockback{{0.0f, 0.0f, 0.0f}, 10.0f});
 
     spawnMeleeEnemy(m_ecs, {4.0f, 0.45f, -4.0f});
+    spawnRangedEnemy(m_ecs, {-4.0f, 0.55f, 4.0f});
 }
 
 void Application::run()
 {
-    m_engine.run();
-
-    uint64_t framecount = 0;
-    uint64_t lastfpsframe = 0;
-    double timeaccumulator = 0.0;
-
-    while(m_engine.running())
-    {
-        m_engine.processEvents();
-        const double delta = m_engine.deltatime();
-        framecount++;
-        timeaccumulator += delta;
-
-        if (timeaccumulator >= 1.0f) {
-            const uint64_t framessincelastupdate = framecount - lastfpsframe;
-            const double fps = framessincelastupdate / timeaccumulator;
-            const double avgms = (timeaccumulator / framessincelastupdate) * 1000.0;
-            m_engine.setTitle(std::format("Lumos engine test. Fps: {:.5} | avg Ms: {:.2f}", fps, avgms));
-            timeaccumulator = 0.0;
-            lastfpsframe = framecount;
-        }
-
-        const auto& input = m_engine.input();
-        if (input.keyPressed(GLFW_KEY_ESCAPE)) {
-            m_engine.window()->setWindowShouldClose(true);
-        }
-
-        m_engine.update(delta);
-        const float dt = static_cast<float>(delta);
-
-        const glm::vec3 aimpoint = mouseAimPoint(m_ecs, input, *m_engine.window(), 0.6f);
-        updatePlayer(m_ecs, input, m_collisiongrid, aimpoint, dt);
-        updateProjectiles(m_ecs, m_collisiongrid, dt);
-        updateEnemies(m_ecs, m_collisiongrid, dt);
-        updateHealth(m_ecs, dt);
-        updateVisuals(m_ecs);
-        updateCameraFollow(m_ecs, input, dt);
-
-        // test loop: a new enemy appears 2 s after the last one dies, alternating corners
-        if (enemyCount(m_ecs) == 0) {
-            m_enemyrespawntimer += dt;
-            if (m_enemyrespawntimer >= 2.0f) {
-                m_enemyrespawntimer = 0.0f;
-                static bool otherside = false;
-                otherside = !otherside;
-                spawnMeleeEnemy(m_ecs, otherside ? glm::vec3{-4.0f, 0.45f, 4.0f} : glm::vec3{4.0f, 0.45f, -4.0f});
-            }
-        }
-
-        drawHud(m_ecs, aimpoint, m_engine.debugDraw());
-        if (input.keyPressed(GLFW_KEY_F1)) {
-            m_showcollision = !m_showcollision;
-        }
-        if (m_showcollision) {
-            drawCollisionDebug(m_ecs, m_collisiongrid, m_engine.debugDraw());
-        }
-
-        m_ecs.flushDestroyed();
-
-        m_engine.render(m_ecs);
-    }
-    m_engine.waitIdle();
+    m_engine.run(*this);
 }
+
+void Application::fixedUpdate(float dt)
+{
+    const auto& input = m_engine.input();
+    const glm::vec3 aimpoint = mouseAimPoint(m_ecs, input, *m_engine.window(), 0.6f);
+    updatePlayer(m_ecs, input, m_collisiongrid, aimpoint, dt);
+    updateProjectiles(m_ecs, m_collisiongrid, dt);
+    updateAI(m_ecs, dt);
+    updateNavigation(m_ecs, m_collisiongrid, dt);
+    updateMeleeAttacks(m_ecs, m_collisiongrid, dt);
+    updateRangedAttacks(m_ecs, m_collisiongrid, dt);
+    updateKnockback(m_ecs, m_collisiongrid, dt);
+    updateHealth(m_ecs, dt);
+    
+    if (enemyCount(m_ecs) == 0) {
+        m_enemyrespawntimer += dt;
+        if (m_enemyrespawntimer >= 2.0f) {
+            m_enemyrespawntimer = 0.0f;
+            static bool otherside = false;
+            otherside = !otherside;
+            spawnMeleeEnemy(m_ecs, otherside ? glm::vec3{-4.0f, 0.45f, 4.0f} : glm::vec3{4.0f, 0.45f, -4.0f});
+        }
+    }
+    m_ecs.flushDestroyed();
+}
+
+void Application::update(float dt, float alpha)
+{
+    m_framecount++;
+    m_fpstime += dt;
+    if (m_fpstime >= 1.0f) {
+        const uint64_t framessincelastupdate = m_framecount - m_lastfpsframe;
+        const double fps = framessincelastupdate / m_fpstime;
+        const double avgms = (m_fpstime / framessincelastupdate) * 1000.0;
+        m_engine.setTitle(std::format("Lumos engine test. Fps: {:.5} | avg Ms: {:.2f}", fps, avgms));
+        m_fpstime = 0.0f;
+        m_lastfpsframe = m_framecount;
+    }
+
+    const auto& input = m_engine.input();
+    if (input.keyPressed(GLFW_KEY_ESCAPE)) {
+        m_engine.window()->setWindowShouldClose(true);
+    }
+
+    updateVisuals(m_ecs);
+    updateCameraFollow(m_ecs, input, dt);
+
+    const glm::vec3 aimpoint = mouseAimPoint(m_ecs, input, *m_engine.window(), 0.6f);
+    drawHud(m_ecs, aimpoint, m_engine.debugDraw());
+    if (input.keyPressed(GLFW_KEY_F1)) {
+        m_showcollision = !m_showcollision;
+    }
+    if (m_showcollision) {
+        drawCollisionDebug(m_ecs, m_collisiongrid, m_engine.debugDraw());
+    }
+}
+
+Ecs& Application::world()
+{
+    return m_ecs;
+}
+
 

@@ -3,6 +3,7 @@
 #include <print>
 #include <stdexcept>
 #include <algorithm>
+#include "game.h"
 #include "resources/textureatlas.h"
 #include "math/projection.h"
 
@@ -31,7 +32,8 @@ namespace Lumos
 
             RendererConfig config {
                 .framesinflight = 2,
-                .validationlayers = true
+                .validationlayers = true,
+                .vsync = true
             };
             m_renderer = std::make_unique<Renderer>(*m_window, config);
             if (!m_renderer->initialized()) {
@@ -50,13 +52,37 @@ namespace Lumos
         }
     }
 
-    void LumosEngine::run()
+    void LumosEngine::run(Game& game)
     {
         if (!m_initialized) {
             throw std::runtime_error("Engine not initialized");
         }
-
         m_running = true;
+        constexpr int maxsteps = 5;
+
+        while (m_running)
+        {
+            processEvents();
+            const double delta = deltatime();
+            m_accumulator += delta * m_timescale;
+
+            int steps = 0;
+            while (m_accumulator >= m_fixeddelta && steps < maxsteps)
+            {
+                m_input.beginFixedStep();
+                game.fixedUpdate(static_cast<float>(m_fixeddelta));
+                m_input.endFixedStep();
+                m_accumulator -= m_fixeddelta;
+                ++steps;
+            }
+            if (steps == maxsteps) {
+                m_accumulator = 0.0;
+            }
+
+            game.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
+            render(game.world());
+        }
+        waitIdle();
     }
 
     void LumosEngine::update(double dt)
@@ -108,6 +134,16 @@ namespace Lumos
         }
         renderdata.debuglines = m_debugdraw.takeVertices();
         m_renderer->render(renderdata);
+    }
+
+    void LumosEngine::setTimeScale(double scale)
+    {
+        m_timescale = scale;
+    }
+
+    void LumosEngine::setFixedRate(double hz)
+    {
+        m_fixeddelta = 1.0 / hz;
     }
 
     ResourceManager* LumosEngine::resourceManager() const

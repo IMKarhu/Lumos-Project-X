@@ -16,6 +16,8 @@ namespace Lumos
     public:
         void attach(EventBus& eventbus);
         void newFrame();
+        void beginFixedStep();
+        void endFixedStep();
 
         bool keyDown(int key) const;
         bool keyPressed(int key) const;
@@ -35,7 +37,13 @@ namespace Lumos
         std::unordered_set<int> m_buttonsdown;
         std::unordered_set<int> m_buttonspressed;
         std::unordered_set<int> m_buttonsreleased;
+        std::unordered_set<int> m_fixedkeyspressed;
+        std::unordered_set<int> m_fixedkeysreleased;
+        std::unordered_set<int> m_fixedbuttonspressed;
+        std::unordered_set<int> m_fixedbuttonsreleased;
+
         glm::vec2 m_mouseposition{0.0f};
         float m_scroll = 0.0f;
+        bool m_fixedStep = false;
     };
 } //namespace Lumos
