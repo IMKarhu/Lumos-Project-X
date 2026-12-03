@@ -42,6 +42,7 @@ namespace Lumos
 
         VkDevice device() const;
         VkPhysicalDevice pdevice() const;
+        VkInstance instance() const;
         VkSurfaceKHR surface() const;
         VkQueue graphicsQueue() const;
         VkQueue presentQueue() const;

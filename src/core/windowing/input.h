@@ -18,6 +18,7 @@ namespace Lumos
         void newFrame();
         void beginFixedStep();
         void endFixedStep();
+        void setBlocked(bool keyboard, bool mouse);
 
         bool keyDown(int key) const;
         bool keyPressed(int key) const;

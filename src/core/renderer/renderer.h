@@ -15,12 +15,27 @@
 namespace Lumos
 {
     /*
+     * basically only overlay uses this
+     */
+    struct VulkanCtx
+    {
+        VkInstance instance;
+        VkPhysicalDevice pdevice;
+        VkDevice device;
+        uint32_t queuefamily;
+        VkQueue queue;
+        uint32_t imagecount;
+        VkFormat colorformat;
+        VkFormat depthformat;
+    };
+    /*
      * Forward declarations
      */
     class Window;
     class Device;
     class SwapChain;
     class GraphicsPipeline;
+    class Overlay;
 
     class Renderer
     {
@@ -39,6 +54,8 @@ namespace Lumos
         bool initialized() const;
         void cleanup();
         void setTexture(const Image& image, VkSampler sampler);
+        VulkanCtx context() const;
+        void setOverlay(Overlay* overlay);
 
         std::expected<Image, VkResult> createImage(const ImageDescription& desc);
         std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);
@@ -99,6 +116,7 @@ namespace Lumos
         std::unique_ptr<SwapChain> m_swapchain;
         RendererConfig m_config;
         std::unique_ptr<SamplerCache> m_samplercache;
+        Overlay* m_overlay = nullptr;
         bool m_initialized = false;
         bool m_framebufferresized = false;
         bool m_framestarted = false;

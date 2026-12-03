@@ -60,6 +60,12 @@ namespace Lumos
         m_fixedbuttonsreleased.clear();
     }
 
+    void Input::setBlocked(bool keyboard, bool mouse)
+    {
+
+    }
+
+
     bool Input::keyDown(int key) const { return m_keysdown.contains(key); }
     bool Input::keyPressed(int key) const { return m_fixedStep ? m_fixedkeyspressed.contains(key) : m_keyspressed.contains(key); }
     bool Input::keyReleased(int key) const { return m_fixedStep ? m_fixedkeysreleased.contains(key) : m_keysreleased.contains(key); }

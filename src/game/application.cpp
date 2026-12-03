@@ -9,6 +9,10 @@ Application::~Application() {}
 void Application::initEngine()
 {
     m_engine.initEngine(1280, 720, "LumosEngine test");
+#ifdef LUMOS_EDITOR
+    m_editor = std::make_unique<Lumos::Editor::EditorOverlay>(m_engine);
+    m_engine.setOverlay(m_editor.get());
+#endif
     auto atlas = m_engine.resourceManager()->getResource<Lumos::TextureAtlas>("testsprite");
     auto cam = m_ecs.createEntity("cameraEntity");
     Lumos::Transform cameratransform;

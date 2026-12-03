@@ -24,6 +24,12 @@ namespace Lumos
         void render(Ecs& ecs);
         void setTimeScale(double scale);
         void setFixedRate(double hz);
+        void setOverlay(Overlay* overlay);
+        VulkanCtx vulkanCtx() const;
+        void setPaused(bool paused);
+        bool paused() const;
+        void setpOnce();
+        double timeScale() const;
 
         ResourceManager* resourceManager() const;
         Window* window() const;
@@ -43,6 +49,8 @@ namespace Lumos
         double m_fixeddelta = 1 / 60.0;
         double m_accumulator = 0.0;
         double m_timescale = 1.0;
+        bool m_paused = false;
+        bool m_steprequested = false;
 
         std::unique_ptr<Window> m_window;
         std::unique_ptr<Renderer> m_renderer;
@@ -50,6 +58,7 @@ namespace Lumos
         EventBus m_eventbus;
         Input m_input;
         DebugDraw m_debugdraw;
+        Overlay* m_overlay = nullptr;
 
         void resize(int width, int height);
     };

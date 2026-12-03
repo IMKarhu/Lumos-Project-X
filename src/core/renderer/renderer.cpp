@@ -18,6 +18,7 @@
 #include "pipelinebuilder.h"
 #include "vertex.h"
 #include "primitives.h"
+#include "engine/overlay.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace Lumos
@@ -170,6 +171,26 @@ namespace Lumos
     {
         updateTextureDescriptor(image.imageview(), sampler);
     }
+
+    VulkanCtx Renderer::context() const
+    {
+        return {
+            .instance = m_device->instance(),
+            .pdevice = m_device->pdevice(),
+            .device = m_device->device(),
+            .queuefamily = m_device->findQueueFamilies(m_device->pdevice()).graphicsFamily.value(),
+            .queue = m_device->graphicsQueue(),
+            .imagecount = static_cast<uint32_t>(m_swapchain->images().size()),
+            .colorformat = m_swapchain->imageformat(),
+            .depthformat = m_depthformat
+        };
+    }
+
+    void Renderer::setOverlay(Overlay* overlay)
+    {
+        m_overlay = overlay;
+    }
+
 
     std::expected<Image, VkResult> Renderer::createImage(const ImageDescription& desc)
     {
@@ -590,16 +611,6 @@ namespace Lumos
             vkCmdDrawIndexed(cmdbuf, m_cubeindexcount, cubecount, 0, 0, 0);
         }
 
-        // m_grid2dpipeline->bind(cmdbuf);
-        // vkCmdBindDescriptorSets(cmdbuf,
-        //         VK_PIPELINE_BIND_POINT_GRAPHICS,
-        //         m_grid2dpipeline->layout(),
-        //         0, 1,
-        //         &m_camerasets[m_frameindex],
-        //         0,
-        //         nullptr);
-        // m_grid2dpipeline->pushconstants(cmdbuf, VK_SHADER_STAGE_FRAGMENT_BIT, m_gridpush);
-        // vkCmdDraw(cmdbuf, 3, 1, 0, 0);
         m_defaultpipeline->bind(cmdbuf);
         vkCmdBindDescriptorSets(cmdbuf,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -641,6 +652,9 @@ namespace Lumos
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmdbuf, 0, 1, &debugbuffer, &offset);
             vkCmdDraw(cmdbuf, m_debugvertexcount, 1, 0, 0);
+        }
+        if (m_overlay) {
+            m_overlay->record(cmdbuf);
         }
         endSwapchainRendering(cmdbuf);
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],

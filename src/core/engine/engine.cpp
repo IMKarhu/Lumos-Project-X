@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include "game.h"
+#include "overlay.h"
 #include "resources/textureatlas.h"
 #include "math/projection.h"
 
@@ -63,8 +64,18 @@ namespace Lumos
         while (m_running)
         {
             processEvents();
+            if (m_overlay) {
+                m_overlay->beginFrame();
+                m_input.setBlocked(m_overlay->wantskeyboard(), m_overlay->wantsMouse());
+            }
+
             const double delta = deltatime();
-            m_accumulator += delta * m_timescale;
+            if (!m_paused) {
+                m_accumulator += delta * m_timescale;
+            } else if (m_steprequested) {
+                m_accumulator = m_fixeddelta;
+                m_steprequested = false;
+            }
 
             int steps = 0;
             while (m_accumulator >= m_fixeddelta && steps < maxsteps)
@@ -80,6 +91,9 @@ namespace Lumos
             }
 
             game.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
+            if (m_overlay) {
+                m_overlay->draw(game);
+            }
             render(game.world());
         }
         waitIdle();
@@ -144,6 +158,37 @@ namespace Lumos
     void LumosEngine::setFixedRate(double hz)
     {
         m_fixeddelta = 1.0 / hz;
+    }
+
+    void LumosEngine::setOverlay(Overlay* overlay)
+    {
+        m_overlay = overlay;
+        m_renderer->setOverlay(overlay);
+    }
+
+    VulkanCtx LumosEngine::vulkanCtx() const
+    {
+        return m_renderer->context();
+    }
+
+    void LumosEngine::setPaused(bool paused)
+    {
+        m_paused = paused;
+    }
+
+    bool LumosEngine::paused() const
+    {
+        return m_paused;
+    }
+
+    void LumosEngine::setpOnce()
+    {
+        m_steprequested = true;
+    }
+
+    double LumosEngine::timeScale() const
+    {
+        return m_timescale;
     }
 
     ResourceManager* LumosEngine::resourceManager() const

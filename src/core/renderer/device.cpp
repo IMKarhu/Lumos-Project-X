@@ -40,7 +40,6 @@ namespace Lumos
                 break;
             case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT:
             case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT:
-            case VK_DEBUG_UTILS_MESSAGE_SEVERITY_FLAG_BITS_MAX_ENUM_EXT:
             default:
                 level = LogLevel::Info;
         }
@@ -132,6 +131,11 @@ namespace Lumos
     VkPhysicalDevice Device::pdevice() const
     {
         return m_physicaldevice;
+    }
+
+    VkInstance Device::instance() const
+    {
+        return m_instance;
     }
 
     VkSurfaceKHR Device::surface() const
@@ -228,7 +232,7 @@ namespace Lumos
         {
             if ((typefilter & (1 << i)) && (memproperties.memoryTypes[i].propertyFlags & flags) == flags)
             {
-                return i;
+                return static_cast<uint32_t>(i);
             }
         }
         return std::nullopt;
@@ -342,20 +346,21 @@ namespace Lumos
             .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
             .pNext = &dynamicrenderfeature,
             .queueCreateInfoCount = static_cast<uint32_t>(uniquefamilies.size()),
-            .pQueueCreateInfos =queinfo.data(),
+            .pQueueCreateInfos = queinfo.data(),
             .enabledLayerCount = 0,
             .enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size()),
             .ppEnabledExtensionNames = deviceExtensions.data(),
             .pEnabledFeatures = &devicefeatures
         };
+
         if (m_config.validationlayers) {
             deviceinfo.enabledLayerCount = static_cast<uint32_t>(validationlayers.size());
             deviceinfo.ppEnabledLayerNames = validationlayers.data();
         }
+
         VkCheck(vkCreateDevice(m_physicaldevice, &deviceinfo, nullptr, &m_device));
         vkGetDeviceQueue(m_device, indices.graphicsFamily.value(), 0, &m_graphicsqueue);
         vkGetDeviceQueue(m_device, indices.presentFamily.value(), 0, &m_presentqueue);
-
     }
 
     bool Device::deviceSuitable(VkPhysicalDevice pdevice)
