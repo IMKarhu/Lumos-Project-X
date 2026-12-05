@@ -12,7 +12,7 @@ add_executable(game
 )
 
 target_link_libraries(game
-    PUBLIC Lumos::Core
+    PRIVATE Lumos::Core
 )
 
 if(LUMOS_EDITOR)

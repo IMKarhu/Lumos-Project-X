@@ -1,8 +1,7 @@
 target_sources(lumos_core
-    PUBLIC
+    PRIVATE
         ecs.h
         componentpool.h
         components.h
-        ecs.h
         view.h
 )

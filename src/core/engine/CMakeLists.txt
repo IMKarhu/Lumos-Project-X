@@ -1,5 +1,5 @@
 target_sources(lumos_core
-    PUBLIC
+    PRIVATE
         engine.h
         engine.cpp
         logging.h

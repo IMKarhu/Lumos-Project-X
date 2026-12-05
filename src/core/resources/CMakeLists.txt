@@ -1,5 +1,5 @@
 target_sources(lumos_core
-    PUBLIC
+    PRIVATE
         json.hpp
         resource.cpp
         resource.h

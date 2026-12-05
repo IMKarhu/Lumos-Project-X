@@ -1,5 +1,5 @@
 target_sources(lumos_core
-    PUBLIC
+    PRIVATE
         errorcheck.h
         renderer.h
         renderer.cpp
@@ -28,13 +28,12 @@ target_sources(lumos_core
 target_link_libraries(lumos_core
     PUBLIC glm
     PUBLIC Vulkan::Vulkan
-    PUBLIC slang::slang
-    PUBLIC ktx
+    PRIVATE ktx
 )
 
 find_program(SLANGC_EXECUTABLE slangc HINTS $ENV{VULKAN_SDK}/bin REQUIRED)
 function(add_slang_shader_target TARGET)
-    cmake_parse_arguments("SHADER" "" "" "SOURCES" ${ARGN})
+    cmake_parse_arguments("SHADER" "" "" "SOURCES;INCLUDES" ${ARGN})
     if (NOT SHADER_SOURCES)
         message(FATAL_ERROR "add_slang_shader_target(${TARGET}) requires SOURCES")
     endif()
@@ -52,8 +51,8 @@ function(add_slang_shader_target TARGET)
             OUTPUT "${SHADER_OUTPUT}"
             COMMAND "${SLANGC_EXECUTABLE}" ${SHADER_SOURCE} -target spirv -profile spirv_1_4 -emit-spirv-directly
             -fvk-use-entrypoint-name ${ENTRY_POINTS} -o "${SHADER_OUTPUT}"
-            DEPENDS ${SHADER_SOURCES}
-            COMMENT "Compiling ${SHADER_SOURCES}"
+            DEPENDS "${SHADER_SOURCE}" ${SHADER_INCLUDES}
+            COMMENT "Compiling ${SHADER_NAME}.slang"
             VERBATIM
         )
         list(APPEND SHADER_OUTPUTS "${SHADER_OUTPUT}")
@@ -68,6 +67,7 @@ add_slang_shader_target(compile_shaders
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/cube.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/debug.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/grid2d.slang
-
+    INCLUDES
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/camera.slang
 )
 add_dependencies(lumos_core compile_shaders)
