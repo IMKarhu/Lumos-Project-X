@@ -9,10 +9,6 @@ Application::~Application() {}
 void Application::initEngine()
 {
     m_engine.initEngine(1280, 720, "LumosEngine test");
-#ifdef LUMOS_EDITOR
-    m_editor = std::make_unique<Lumos::Editor::EditorOverlay>(m_engine);
-    m_engine.setOverlay(m_editor.get());
-#endif
     auto atlas = m_engine.resourceManager()->getResource<Lumos::TextureAtlas>("testsprite");
     auto cam = m_ecs.createEntity("cameraEntity");
     Lumos::Transform cameratransform;
@@ -83,8 +79,8 @@ void Application::initEngine()
     m_ecs.addComponent(witch, Health{});
     m_ecs.addComponent(witch, Knockback{{0.0f, 0.0f, 0.0f}, 10.0f});
 
-    spawnMeleeEnemy(m_ecs, {4.0f, 0.45f, -4.0f});
-    spawnRangedEnemy(m_ecs, {-4.0f, 0.55f, 4.0f});
+    // spawnMeleeEnemy(m_ecs, {4.0f, 0.45f, -4.0f});
+    // spawnRangedEnemy(m_ecs, {-4.0f, 0.55f, 4.0f});
 }
 
 void Application::run()
@@ -105,15 +101,15 @@ void Application::fixedUpdate(float dt)
     updateKnockback(m_ecs, m_collisiongrid, dt);
     updateHealth(m_ecs, dt);
     
-    if (enemyCount(m_ecs) == 0) {
-        m_enemyrespawntimer += dt;
-        if (m_enemyrespawntimer >= 2.0f) {
-            m_enemyrespawntimer = 0.0f;
-            static bool otherside = false;
-            otherside = !otherside;
-            spawnMeleeEnemy(m_ecs, otherside ? glm::vec3{-4.0f, 0.45f, 4.0f} : glm::vec3{4.0f, 0.45f, -4.0f});
-        }
-    }
+    // if (enemyCount(m_ecs) == 0) {
+    //     m_enemyrespawntimer += dt;
+    //     if (m_enemyrespawntimer >= 2.0f) {
+    //         m_enemyrespawntimer = 0.0f;
+    //         static bool otherside = false;
+    //         otherside = !otherside;
+    //         spawnMeleeEnemy(m_ecs, otherside ? glm::vec3{-4.0f, 0.45f, 4.0f} : glm::vec3{4.0f, 0.45f, -4.0f});
+    //     }
+    // }
     m_ecs.flushDestroyed();
 }
 
@@ -153,4 +149,7 @@ Ecs& Application::world()
     return m_ecs;
 }
 
-
+Lumos::LumosEngine& Application::engine()
+{
+    return m_engine;
+}

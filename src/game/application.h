@@ -3,9 +3,6 @@
 #include "engine/engine.h"
 #include "ecs/ecs.h"
 #include "collisiongrid.h"
-#ifdef LUMOS_EDITOR
-#include "editoroverlay.h"
-#endif
 
 class Application : public Lumos::Game
 {
@@ -17,12 +14,10 @@ public:
     void fixedUpdate(float dt) override;
     void update(float dt, float alpha) override;
     Ecs& world() override;
+    Lumos::LumosEngine& engine();
 
 private:
     Lumos::LumosEngine m_engine;
-#ifdef LUMOS_EDITOR
-    std::unique_ptr<Lumos::Editor::EditorOverlay> m_editor;
-#endif
     Ecs m_ecs;
     static constexpr int s_platformhalfsize = 12;
     CollisionGrid m_collisiongrid{{-s_platformhalfsize, -s_platformhalfsize},

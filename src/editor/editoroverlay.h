@@ -20,8 +20,10 @@ namespace Lumos::Editor
             bool m_visible = false;
             Entity m_selected = 0;
             bool m_hasselection = false;
+            bool m_showtoolbar = false;
 
             void drawToolbar();
             void drawHierarchy(Ecs& ecs);
+            void drawMenuBar();
     };
 }

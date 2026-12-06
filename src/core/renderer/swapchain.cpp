@@ -137,12 +137,8 @@ namespace Lumos
 
     void SwapChain::createImageViews()
     {
-        //image views
         m_swapchainimageviews.resize(m_swapchainimages.size());
         for (size_t i = 0; i < m_swapchainimageviews.size(); i++) {
-            //Probably a good idea to refactor this into its own function at some point,
-            //because we are going to need to do this other places as well
-            //and would just be code duplication at that point
             VkImageViewCreateInfo imageviewinfo {
                 .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                 .image = m_swapchainimages[i],

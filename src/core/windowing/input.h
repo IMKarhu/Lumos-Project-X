@@ -46,5 +46,7 @@ namespace Lumos
         glm::vec2 m_mouseposition{0.0f};
         float m_scroll = 0.0f;
         bool m_fixedStep = false;
+        bool m_blockedkeyboard = false;
+        bool m_blockedmouse = false;
     };
 } //namespace Lumos

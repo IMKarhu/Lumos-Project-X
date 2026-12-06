@@ -62,18 +62,46 @@ namespace Lumos
 
     void Input::setBlocked(bool keyboard, bool mouse)
     {
-
+        m_blockedkeyboard = keyboard;
+        m_blockedmouse = mouse;
     }
 
 
-    bool Input::keyDown(int key) const { return m_keysdown.contains(key); }
-    bool Input::keyPressed(int key) const { return m_fixedStep ? m_fixedkeyspressed.contains(key) : m_keyspressed.contains(key); }
-    bool Input::keyReleased(int key) const { return m_fixedStep ? m_fixedkeysreleased.contains(key) : m_keysreleased.contains(key); }
+    bool Input::keyDown(int key) const
+    {
+        return !m_blockedkeyboard && m_keysdown.contains(key);
+    }
+    bool Input::keyPressed(int key) const
+    {
+        return !m_blockedkeyboard && (m_fixedStep ? m_fixedkeyspressed : m_keyspressed).contains(key);
+    }
 
-    bool Input::mouseDown(int button) const { return m_buttonsdown.contains(button); }
-    bool Input::mousePressed(int button) const { return m_fixedStep ? m_fixedbuttonspressed.contains(button) : m_buttonspressed.contains(button); }
-    bool Input::mouseReleased(int button) const { return m_fixedStep ? m_fixedbuttonsreleased.contains(button) : m_buttonsreleased.contains(button); }
+    bool Input::keyReleased(int key) const
+    {
+        return !m_blockedkeyboard && (m_fixedStep ? m_fixedkeysreleased : m_keysreleased).contains(key);
+    }
 
-    glm::vec2 Input::mousePosition() const { return m_mouseposition; }
-    float Input::scrollDelta() const { return m_scroll; }
+    bool Input::mouseDown(int button) const
+    {
+        return !m_blockedmouse && m_buttonsdown.contains(button);
+    }
+
+    bool Input::mousePressed(int button) const
+    {
+        return !m_blockedmouse && (m_fixedStep ? m_fixedbuttonspressed : m_buttonspressed).contains(button);
+    }
+    bool Input::mouseReleased(int button) const
+    {
+        return !m_blockedmouse && (m_fixedStep ? m_fixedbuttonsreleased : m_buttonsreleased).contains(button);
+    }
+
+    glm::vec2 Input::mousePosition() const
+    {
+        return m_mouseposition;
+    }
+
+    float Input::scrollDelta() const
+    {
+        return m_blockedmouse ? 0.0f : m_scroll;
+    }
 } //namespace Lumos

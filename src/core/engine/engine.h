@@ -28,7 +28,7 @@ namespace Lumos
         VulkanCtx vulkanCtx() const;
         void setPaused(bool paused);
         bool paused() const;
-        void setpOnce();
+        void stepOnce();
         double timeScale() const;
 
         ResourceManager* resourceManager() const;

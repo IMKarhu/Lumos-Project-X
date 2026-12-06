@@ -181,7 +181,7 @@ namespace Lumos
         return m_paused;
     }
 
-    void LumosEngine::setpOnce()
+    void LumosEngine::stepOnce()
     {
         m_steprequested = true;
     }

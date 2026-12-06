@@ -191,7 +191,6 @@ namespace Lumos
         m_overlay = overlay;
     }
 
-
     std::expected<Image, VkResult> Renderer::createImage(const ImageDescription& desc)
     {
         auto image = Image::create(*m_device, desc);
