@@ -3,6 +3,7 @@
 #include <print>
 #include <stdexcept>
 #include <algorithm>
+#include <filesystem>
 #include "game.h"
 #include "overlay.h"
 #include "resources/textureatlas.h"
@@ -46,7 +47,8 @@ namespace Lumos
             Lumos::AtlasDescription desc;
             desc.regions["test"] = {{0, 0}, {64, 32}};
             desc.regions["test2"] = {{64, 0}, {64, 32}};
-            auto tex = m_resourcemanager->load<Lumos::TextureAtlas>("testsprite", "../testjsons/test.json");
+            auto tex = m_resourcemanager->load<Lumos::TextureAtlas>("testsprite",
+                    std::filesystem::path(LUMOS_ASSET_DIR) / "testjsons" / "test.json");
             m_renderer->setTexture(tex->texture().image(), tex->texture().sampler());
 
             m_initialized = true;

@@ -31,6 +31,7 @@ namespace Lumos
         {
             std::ifstream file(m_filepath);
             if (!file.is_open()) {
+                std::cerr << "Failed to open texture atlas: " << m_filepath << "\n";
                 return false;
             }
             nlohmann::json json;
@@ -38,8 +39,9 @@ namespace Lumos
             try
             {
                 file >> json;
+                // the texture path in the json is relative to the json file itself
                 const std::string texpath = json.at("texture").get<std::string>();
-                m_texture = manager.load<Texture>(id());
+                m_texture = manager.load<Texture>(id(), m_filepath.parent_path() / texpath);
                 const float width = static_cast<float>(m_texture->width());
                 const float height = static_cast<float>(m_texture->height());
 

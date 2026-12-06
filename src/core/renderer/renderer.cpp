@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
+#include <filesystem>
 
 #include "windowing/window.h"
 #include "device.h"
@@ -23,6 +24,15 @@
 
 namespace Lumos
 {
+    namespace
+    {
+        // compiled shaders live in the build tree, see LUMOS_SHADER_DIR in core/CMakeLists.txt
+        std::filesystem::path shaderPath(const char* name)
+        {
+            return std::filesystem::path(LUMOS_SHADER_DIR) / name;
+        }
+    }
+
     Renderer::Renderer(Window& window, const RendererConfig& config)
         : m_window(window)
         , m_config(config)
@@ -100,9 +110,9 @@ namespace Lumos
             m_entitysetlayout.handle(),
             m_texturelayout.handle()
         };
-        auto buffer = readShaderFile("shaders/sprite.spv");
+        auto buffer = readShaderFile(shaderPath("sprite.spv"));
         if (!buffer) {
-            LS_LOG_ERROR(m_consolelogger, "shaders/sprite.spv: buffer is null ");
+            LS_LOG_ERROR(m_consolelogger, buffer.error());
             m_initialized = false;
             return;
         }
@@ -130,9 +140,9 @@ namespace Lumos
         const std::array gridlayouts {
             m_camerasetlayout.handle(),
         };
-        auto gridbuffer = readShaderFile("shaders/grid2d.spv");
+        auto gridbuffer = readShaderFile(shaderPath("grid2d.spv"));
         if (!gridbuffer) {
-            LS_LOG_ERROR(m_consolelogger, "shaders/grid2d.spv: buffer is null");
+            LS_LOG_ERROR(m_consolelogger, gridbuffer.error());
             m_initialized = false;
             return;
         }
@@ -1199,7 +1209,7 @@ namespace Lumos
 
     void Renderer::createCubePipeline()
     {
-        auto shader = readShaderFile("shaders/cube.spv");
+        auto shader = readShaderFile(shaderPath("cube.spv"));
         if (!shader) {
             LS_LOG_ERROR(m_consolelogger, shader.error());
             return;
@@ -1234,7 +1244,7 @@ namespace Lumos
 
     void Renderer::createDebugPipeline()
     {
-        auto shader = readShaderFile("shaders/debug.spv");
+        auto shader = readShaderFile(shaderPath("debug.spv"));
         if (!shader) {
             LS_LOG_ERROR(m_consolelogger, shader.error());
             return;

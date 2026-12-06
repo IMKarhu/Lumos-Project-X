@@ -1,6 +1,7 @@
 #pragma once
 #include "resource.h"
 #include "renderer/image.h"
+#include <filesystem>
 
 namespace Lumos
 {
@@ -8,7 +9,7 @@ namespace Lumos
     class Texture : public Resource
     {
     public:
-        explicit Texture(const std::string& id);
+        Texture(const std::string& id, const std::filesystem::path& filepath);
         ~Texture() override;
 
         [[nodiscard]] const Image& image() const;
@@ -19,8 +20,9 @@ namespace Lumos
         bool loadResource(ResourceManager& manager) override;
         bool unloadResource() override;
     private:
-        uint32_t m_width;
-        uint32_t m_height;
+        std::filesystem::path m_filepath;
+        uint32_t m_width = 0;
+        uint32_t m_height = 0;
         Image m_image;
         VkSampler m_sampler = VK_NULL_HANDLE;
     };

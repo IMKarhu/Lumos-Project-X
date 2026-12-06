@@ -43,7 +43,10 @@ namespace Lumos
             default:
                 level = LogLevel::Info;
         }
-        std::string message = std::format("{}, {}, {}", pCallbackData->messageIdNumber, pCallbackData->pMessageIdName, pCallbackData->pMessage);
+        // pMessageIdName is optional and may be null; formatting a null char* is undefined behaviour
+        const char* idname = pCallbackData->pMessageIdName ? pCallbackData->pMessageIdName : "<no id>";
+        const char* text = pCallbackData->pMessage ? pCallbackData->pMessage : "";
+        std::string message = std::format("{}, {}, {}", pCallbackData->messageIdNumber, idname, text);
         LS_LOG(logger, level, message);
 
         return VK_FALSE;
@@ -347,16 +350,12 @@ namespace Lumos
             .pNext = &dynamicrenderfeature,
             .queueCreateInfoCount = static_cast<uint32_t>(uniquefamilies.size()),
             .pQueueCreateInfos = queinfo.data(),
+            // device layers are deprecated and must be 0; validation is enabled on the instance
             .enabledLayerCount = 0,
             .enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size()),
             .ppEnabledExtensionNames = deviceExtensions.data(),
             .pEnabledFeatures = &devicefeatures
         };
-
-        if (m_config.validationlayers) {
-            deviceinfo.enabledLayerCount = static_cast<uint32_t>(validationlayers.size());
-            deviceinfo.ppEnabledLayerNames = validationlayers.data();
-        }
 
         VkCheck(vkCreateDevice(m_physicaldevice, &deviceinfo, nullptr, &m_device));
         vkGetDeviceQueue(m_device, indices.graphicsFamily.value(), 0, &m_graphicsqueue);

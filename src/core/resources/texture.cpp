@@ -19,8 +19,9 @@ namespace Lumos
         using ktxPtr = std::unique_ptr<ktxTexture, KtxDelete>;
     }
 
-    Texture::Texture(const std::string& id)
-        : Resource(id) {}
+    Texture::Texture(const std::string& id, const std::filesystem::path& filepath)
+        : Resource(id)
+        , m_filepath(filepath) {}
 
 
     Texture::~Texture()
@@ -50,14 +51,14 @@ namespace Lumos
     bool Texture::loadResource(ResourceManager& manager)
     {
         Renderer& renderer = manager.renderer();
-        const std::string filepath = "../textures/"+id()+".ktx2";
+        const std::string filepath = m_filepath.string();
         ktxTexture* texture = nullptr;
         const KTX_error_code ktxresult = ktxTexture_CreateFromNamedFile(filepath.c_str(),
                 KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
                 &texture);
 
         if (ktxresult != KTX_SUCCESS) {
-            std::println("failed to load ktx texture: {}", ktxErrorString(ktxresult));
+            std::println("failed to load ktx texture {}: {}", filepath, ktxErrorString(ktxresult));
             return false;
         }
         ktxPtr ktx{texture};

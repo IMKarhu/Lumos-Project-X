@@ -7,9 +7,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(LUMOS_EDITOR "Build the Imgui editor overlay" ON)
+option(LUMOS_BENCH "Build ECS benchmarks and tests" OFF)
 
 # MSBuild otherwise compiles one file at a time per project
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/MP>)
+
+if (LUMOS_BENCH)
+    enable_testing()
+endif()
 
 add_subdirectory(ext)
 add_subdirectory(src)
