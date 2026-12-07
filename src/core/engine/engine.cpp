@@ -47,9 +47,10 @@ namespace Lumos
             Lumos::AtlasDescription desc;
             desc.regions["test"] = {{0, 0}, {64, 32}};
             desc.regions["test2"] = {{64, 0}, {64, 32}};
+            auto checkboard = m_resourcemanager->load<Lumos::Texture>("default_checkerboard",
+                    std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"defaultcheckerboard.ktx2");
             auto tex = m_resourcemanager->load<Lumos::TextureAtlas>("testsprite",
                     std::filesystem::path(LUMOS_ASSET_DIR) / "testjsons" / "test.json");
-            m_renderer->setTexture(tex->texture().image(), tex->texture().sampler());
 
             m_initialized = true;
         }

@@ -4,6 +4,7 @@ struct VertexOutput {
     float4 position : SV_Position;
     float4 color : COLOR0;
     float2 uv : TEXCOORD0;
+    nointerpolation uint2 texindex : TEXCOORD1;
 };
 
 static const float2 positions[6] = {
@@ -29,6 +30,7 @@ struct GpuEntity {
     float4 rotationdata;
     float4 color;
     float4 uvrect;
+    uint4 indices; //x = texture y = sampler
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<Camera> m_camera;
@@ -51,14 +53,17 @@ VertexOutput vertMain(uint vertexID : SV_VertexID, uint instanceID : SV_Instance
     // output.position = float4(positions[vertexID], 0.0, 1.0);
     output.color = entity.color;
     output.uv = entity.uvrect.xy + uvs[vertexID] * entity.uvrect.zw;
+    output.texindex = entity.indices.xy;
     return output;
 }
 
-[[vk::binding(0, 2)]] Texture2D<float4> texture;
-[[vk::binding(1, 2)]] SamplerState texturesampler;
+[[vk::binding(0, 2)]] SamplerState samplers[16];
+[[vk::binding(1, 2)]] Texture2D<float4> textures[];
 
 [shader("fragment")]
 float4 fragMain(VertexOutput inVert) : SV_TARGET {
-    float4 tex = texture.Sample(texturesampler, inVert.uv);
-    return inVert.color * tex;
+    Texture2D<float4> tex = textures[NonUniformResourceIndex(inVert.texindex.x)];
+    SamplerState sampler = samplers[NonUniformResourceIndex(inVert.texindex.y)];
+    // float4 tex = texture.Sample(texturesampler, inVert.uv);
+    return inVert.color * tex.Sample(sampler, inVert.uv);
 }

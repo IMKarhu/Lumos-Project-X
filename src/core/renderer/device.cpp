@@ -328,16 +328,22 @@ namespace Lumos
             };
             queinfo.push_back(deviceinfo);
         }
-        VkPhysicalDeviceFeatures devicefeatures {
-            .samplerAnisotropy = VK_TRUE
-        };
         VkPhysicalDeviceVulkan11Features features11 {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
             .shaderDrawParameters = VK_TRUE,
         };
+        VkPhysicalDeviceVulkan12Features features12 {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+                .pNext = &features11,
+                .descriptorIndexing = VK_TRUE,
+                .shaderSampledImageArrayNonUniformIndexing = VK_TRUE,
+                .descriptorBindingSampledImageUpdateAfterBind = VK_TRUE,
+                .descriptorBindingPartiallyBound = VK_TRUE,
+                .runtimeDescriptorArray = VK_TRUE
+        };
         VkPhysicalDeviceSynchronization2Features sync2features {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES,
-            .pNext = &features11,
+            .pNext = &features12,
             .synchronization2 = VK_TRUE
         };
         VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamicrenderfeature {
@@ -346,16 +352,24 @@ namespace Lumos
             .dynamicRendering = VK_TRUE
         };
 
+        VkPhysicalDeviceFeatures2 features2 {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+            .pNext = &dynamicrenderfeature,
+            .features = {
+                .samplerAnisotropy = VK_TRUE
+            }
+        };
+
         VkDeviceCreateInfo deviceinfo {
             .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-            .pNext = &dynamicrenderfeature,
+            .pNext = &features2,
             .queueCreateInfoCount = static_cast<uint32_t>(uniquefamilies.size()),
             .pQueueCreateInfos = queinfo.data(),
             // device layers are deprecated and must be 0; validation is enabled on the instance
             .enabledLayerCount = 0,
             .enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size()),
             .ppEnabledExtensionNames = deviceExtensions.data(),
-            .pEnabledFeatures = &devicefeatures
+            // .pEnabledFeatures = &devicefeatures
         };
 
         VkCheck(vkCreateDevice(m_physicaldevice, &deviceinfo, nullptr, &m_device));

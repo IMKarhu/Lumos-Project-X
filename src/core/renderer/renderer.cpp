@@ -151,9 +151,49 @@ namespace Lumos
     {
     }
 
-    void Renderer::setTexture(const Image& image, VkSampler sampler)
+    uint32_t Renderer::registerTexture(const Image& image)
     {
-        updateTextureDescriptor(image.imageview(), sampler);
+        const uint32_t index = m_nexttextureidx++;
+        VkDescriptorImageInfo info {
+            .imageView = image.imageview(),
+            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        };
+        VkWriteDescriptorSet write {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = m_textureset,
+            .dstBinding = 1,
+            .dstArrayElement = index,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .pImageInfo = &info
+        };
+        vkUpdateDescriptorSets(m_device->device(), 1, &write, 0, nullptr);
+        return index;
+    }
+
+    uint32_t Renderer::registerSampler(VkSampler sampler)
+    {
+        if (auto it = std::ranges::find(m_bindlesssamplers, sampler);
+                it != m_bindlesssamplers.end()) {
+            return static_cast<uint32_t>(it - m_bindlesssamplers.begin());
+        }
+        const uint32_t index = static_cast<uint32_t>(m_bindlesssamplers.size());
+        m_bindlesssamplers.push_back(sampler);
+        VkDescriptorImageInfo info {
+            .sampler = sampler
+        };
+
+        VkWriteDescriptorSet write {
+           .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+           .dstSet = m_textureset,
+           .dstBinding = 0,
+           .dstArrayElement = index,
+           .descriptorCount = 1,
+           .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+           .pImageInfo = &info
+        };
+        vkUpdateDescriptorSets(m_device->device(), 1, &write, 0, nullptr);
+        return index;
     }
 
     VulkanCtx Renderer::context() const
@@ -685,6 +725,7 @@ namespace Lumos
             ent.rotationdata.x = object.rotation;
             ent.color = object.color;
             ent.uvrect = object.uvrect;
+            ent.indices = {object.textureindex, object.samplerindex, 0, 0};
             m_entities.push_back(ent);
         }
         if (m_entities.size() > MAXENTITIES) {
@@ -919,31 +960,29 @@ namespace Lumos
         }
         m_entitysetlayout = std::move(*entlayout);
 
-        VkDescriptorSetLayoutBinding texturebinding {
-            .binding = 0,
-            .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .pImmutableSamplers = nullptr
-        };
-        VkDescriptorSetLayoutBinding samplerbinding {
-            .binding = 1,
-            .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .pImmutableSamplers = nullptr
-        };
-        const std::array<VkDescriptorSetLayoutBinding, 2> bindings {
-            texturebinding,
-            samplerbinding
-        };
+        const std::array<VkDescriptorSetLayoutBinding, 2> bindingss {{
+            { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+              .descriptorCount = MAXBINDLESSSAMPLERS, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
+            { .binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+              .descriptorCount = MAXBINDLESSTEXTURES, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
+        }};
+        constexpr VkDescriptorBindingFlags bindlessflags =
+            VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+        const std::array<VkDescriptorBindingFlags, 2> bindingflags { bindlessflags, bindlessflags };
 
-        VkDescriptorSetLayoutCreateInfo texturesamplerinfo {
-            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-            .bindingCount = static_cast<uint32_t>(bindings.size()),
-            .pBindings = bindings.data()
+        VkDescriptorSetLayoutBindingFlagsCreateInfo flagsinfo {
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
+            .bindingCount = static_cast<uint32_t>(bindingflags.size()),
+            .pBindingFlags = bindingflags.data()
         };
-        auto texlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, texturesamplerinfo);
+        VkDescriptorSetLayoutCreateInfo texturesamplerinfoo {
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .pNext = &flagsinfo,
+            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
+            .bindingCount = static_cast<uint32_t>(bindingss.size()),
+            .pBindings = bindingss.data()
+        };
+        auto texlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, texturesamplerinfoo);
         if (!texlayout) {
             return texlayout.error();
         }
@@ -1036,28 +1075,16 @@ namespace Lumos
         }
         m_depthimage = std::move(*image);
 
-        // auto depthimage = std::make_unique<Image>(*m_device,
-        //         m_swapchain->extent().width, m_swapchain->extent().height,
-        //         m_depthformat,
-        //         VK_IMAGE_TILING_OPTIMAL,
-        //         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-        //         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        //         VK_IMAGE_ASPECT_DEPTH_BIT);
-        // m_depthimage = std::move(depthimage);
         m_framebufferresized = false;
     }
 
     VkResult Renderer::createDescriptorPool()
     {
-        std::array<VkDescriptorPoolSize, 4> poolsizes{};
+        std::array<VkDescriptorPoolSize, 2> poolsizes{};
         poolsizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         poolsizes[0].descriptorCount = static_cast<uint32_t>(m_framedata.size());
         poolsizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         poolsizes[1].descriptorCount = static_cast<uint32_t>(m_framedata.size() * 2);
-        poolsizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        poolsizes[2].descriptorCount = 1;
-        poolsizes[3].type = VK_DESCRIPTOR_TYPE_SAMPLER;
-        poolsizes[3].descriptorCount = 1;
 
         VkDescriptorPoolCreateInfo poolinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -1068,9 +1095,26 @@ namespace Lumos
 
         auto pool = createUnique<vkDestroyDescriptorPool>(m_device->device(), vkCreateDescriptorPool, poolinfo);
         if (!pool) {
-            return std::unexpected(pool.error()).error();
+            return pool.error();
         }
         m_descriptorpool = std::move(*pool);
+
+        const std::array<VkDescriptorPoolSize, 2> bindlesspool {{
+            { VK_DESCRIPTOR_TYPE_SAMPLER, MAXBINDLESSSAMPLERS },
+            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, MAXBINDLESSTEXTURES },
+        }};
+        VkDescriptorPoolCreateInfo bindlesspoolinfo {
+             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+             .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+             .maxSets = 1,
+             .poolSizeCount = static_cast<uint32_t>(bindlesspool.size()),
+             .pPoolSizes = bindlesspool.data()
+        };
+        pool = createUnique<vkDestroyDescriptorPool>(m_device->device(), vkCreateDescriptorPool, bindlesspoolinfo);
+        if (!pool) {
+            return pool.error();
+        }
+        m_bindlesspool = std::move(*pool);
         return VK_SUCCESS;
     }
 
@@ -1113,7 +1157,7 @@ namespace Lumos
 
         VkDescriptorSetAllocateInfo textureallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = m_descriptorpool.handle(),
+            .descriptorPool = m_bindlesspool.handle(),
             .descriptorSetCount = 1,
             .pSetLayouts = m_texturelayout.handlePtr()
         };
@@ -1121,32 +1165,6 @@ namespace Lumos
             return false;
         }
         return true;
-    }
-
-    void Renderer::updateTextureDescriptor(VkImageView imageview, VkSampler sampler)
-    {
-        VkDescriptorImageInfo imageinfo {
-            .imageView = imageview,
-            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-        };
-        VkDescriptorImageInfo samplerinfo {
-            .sampler = sampler
-        };
-        std::array<VkWriteDescriptorSet, 2> writes{};
-        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[0].dstSet = m_textureset;
-        writes[0].dstBinding = 0;
-        writes[0].descriptorCount = 1;
-        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[0].pImageInfo = &imageinfo;
-
-        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[1].dstSet = m_textureset;
-        writes[1].dstBinding = 1;
-        writes[1].descriptorCount = 1;
-        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[1].pImageInfo = &samplerinfo;
-        vkUpdateDescriptorSets(m_device->device(), static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
     }
 
     std::expected<Buffer, VkResult> Renderer::createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage)

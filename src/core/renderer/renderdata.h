@@ -35,6 +35,8 @@ namespace Lumos
         float rotation = 0.0f;
         glm::vec4 color;
         glm::vec4 uvrect{0.0f, 0.0f, 1.0f, 1.0f};
+        uint32_t textureindex = 0;
+        uint32_t samplerindex = 0;
     };
 
     struct GpuEntity
@@ -43,6 +45,7 @@ namespace Lumos
         glm::vec4 rotationdata{};
         glm::vec4 color{1.0f};
         glm::vec4 uvrect{0.0f, 0.0f, 1.0f, 1.0f};
+        glm::uvec4 indices{0};
     };
 
     // one cube to draw this frame

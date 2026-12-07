@@ -23,6 +23,8 @@ namespace Lumos
         std::filesystem::path m_filepath;
         uint32_t m_width = 0;
         uint32_t m_height = 0;
+        uint32_t m_textureindex = 0;
+        uint32_t m_samplerindex = 0;
         Image m_image;
         VkSampler m_sampler = VK_NULL_HANDLE;
     };

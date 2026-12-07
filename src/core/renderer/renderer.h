@@ -54,7 +54,8 @@ namespace Lumos
         void windowResized(bool resized);
         bool initialized() const;
         void cleanup();
-        void setTexture(const Image& image, VkSampler sampler);
+        uint32_t registerTexture(const Image& image);
+        uint32_t registerSampler(VkSampler sampler);
         VulkanCtx context() const;
         void setOverlay(Overlay* overlay);
 
@@ -109,8 +110,6 @@ namespace Lumos
         void createDebugPipeline();
         std::expected<Buffer, VkResult> createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
         void copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size);
-        //temp
-        void updateTextureDescriptor(VkImageView imageview, VkSampler sampler);
         Window& m_window;
         ConsoleLogger m_consolelogger;
         std::unique_ptr<Device> m_device;
@@ -126,6 +125,8 @@ namespace Lumos
         static constexpr uint32_t MAXENTITIES = 10000;
         static constexpr uint32_t MAXMESHINSTANCES = 10000;
         static constexpr uint32_t MAXDEBUGVERTICES = 65536;
+        static constexpr uint32_t MAXBINDLESSTEXTURES = 1024;
+        static constexpr uint32_t MAXBINDLESSSAMPLERS = 16;
 
         //current frame data
         struct FrameData
@@ -153,6 +154,9 @@ namespace Lumos
         UniqueDescriptorPool m_descriptorpool;
         std::vector<VkDescriptorSet> m_camerasets;
         std::unique_ptr<GraphicsPipeline> m_defaultpipeline;
+        UniqueDescriptorPool m_bindlesspool;
+        uint32_t m_nexttextureidx = 0;
+        std::vector<VkSampler> m_bindlesssamplers;
 
         UniqueDescriptorSetLayout m_entitysetlayout;
         std::vector<VkDescriptorSet> m_entityset;

@@ -149,6 +149,9 @@ namespace Lumos
         m_sampler = *sampler;
         m_width = width;
         m_height = height;
+        m_textureindex = renderer.registerTexture(m_image);
+        m_samplerindex = renderer.registerSampler(m_sampler);
+
         return true;
     }
 
