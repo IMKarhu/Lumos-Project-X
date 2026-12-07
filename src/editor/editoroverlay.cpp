@@ -16,23 +16,11 @@ namespace Lumos::Editor
         ImGuiStyle& style = ImGui::GetStyle();
         // style.Alpha = 1.0f;
         // style.FramePadding = ImVec2(4, 2);
-        // for (int i = 0; i < ImGuiCol_COUNT; i++) {
-        //     /*float linear = (srgb <= 0.04045f) ? srgb / 12.92f : pow((srgb + 0.055f)
-        //      * / 1.055f, 2.4f);*/
-        //
-        //     ImVec4 &col = style.Colors[i];
-        //     col.x = col.x <= 0.04045f ? col.x / 12.92f
-        //                               : pow((col.x + 0.055f) / 1.055f, 2.4f);
-        //     col.y = col.y <= 0.04045f ? col.y / 12.92f
-        //                               : pow((col.y + 0.055f) / 1.055f, 2.4f);
-        //     col.z = col.z <= 0.04045f ? col.z / 12.92f
-        //                     : pow((col.z + 0.055f) / 1.055f, 2.4f);
-        // }
 
         ImGui_ImplGlfw_InitForVulkan(engine.window()->handle(), true);
         
         const auto ctx = engine.vulkanCtx();
-        m_colorformat = ctx.colorformat;
+        m_colorformat = ctx.uiformat;
 
         ImGui_ImplVulkan_InitInfo info{};
         info.ApiVersion = VK_API_VERSION_1_4;
@@ -50,7 +38,7 @@ namespace Lumos::Editor
         rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
         rendering.colorAttachmentCount = 1;
         rendering.pColorAttachmentFormats = &m_colorformat;
-        rendering.depthAttachmentFormat = ctx.depthformat;
+        rendering.depthAttachmentFormat = VK_FORMAT_UNDEFINED;
 
         ImGui_ImplVulkan_Init(&info);
     }

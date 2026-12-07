@@ -3,7 +3,6 @@
 
 #include <optional>
 #include <vector>
-#include <memory>
 #include <glm/glm.hpp>
 
 #include "rendererconfig.h"
@@ -33,7 +32,6 @@ namespace Lumos
     class Device
     {
     public:
-
         explicit Device(Window& window, const RendererConfig config = {});
         ~Device();
 
@@ -77,7 +75,5 @@ namespace Lumos
         bool checkDeviceExtensionSupport(VkPhysicalDevice pdevice);
         bool checkValidationSupport() const;
         void createDebugMessenger();
-
-
     };
 } //namespace Lumos

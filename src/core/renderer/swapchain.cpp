@@ -29,6 +29,10 @@ namespace Lumos
         {
             vkDestroyImageView(m_device.device(), view, nullptr);
         }
+        for (auto view : m_uiimageviews)
+        {
+            vkDestroyImageView(m_device.device(), view, nullptr);
+        }
         vkDestroySwapchainKHR(m_device.device(), m_swapchain, nullptr);
     }
 
@@ -40,6 +44,11 @@ namespace Lumos
     VkFormat SwapChain::imageformat() const
     {
         return m_swapchainimageformat;
+    }
+
+    VkFormat SwapChain::uiformat() const
+    {
+        return m_uiformat;
     }
 
     VkExtent2D SwapChain::extent() const
@@ -54,6 +63,11 @@ namespace Lumos
     const std::vector<VkImageView>& SwapChain::imageviews() const
     {
         return m_swapchainimageviews;
+    }
+
+    const std::vector<VkImageView>& SwapChain::uiviews() const
+    {
+        return m_uiimageviews;
     }
 
     const std::vector<UniqueSemaphore>& SwapChain::renderfinishedsemaphores() const
@@ -82,6 +96,14 @@ namespace Lumos
             && imagecount > swapchainsupport.capabilities.maxImageCount) {
             imagecount = swapchainsupport.capabilities.maxImageCount;
         }
+
+        const VkFormat viewformats[] = { VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM };
+        VkImageFormatListCreateInfo formatlist {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
+            .viewFormatCount = 2,
+            .pViewFormats = viewformats
+        };
+        const bool srgb = surfaceformat.format == VK_FORMAT_B8G8R8A8_SRGB;
         VkSwapchainCreateInfoKHR swapinfo {
             .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
             .surface = m_device.surface(),
@@ -92,6 +114,11 @@ namespace Lumos
             .imageArrayLayers = 1,
             .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
         };
+        if (srgb) {
+            swapinfo.pNext = &formatlist;
+            swapinfo.flags = VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
+        }
+        m_uiformat = srgb ? VK_FORMAT_B8G8R8A8_UNORM : surfaceformat.format;
         std::println("swapchain minImageCount {}", swapinfo.minImageCount);
 
         auto indices = m_device.findQueueFamilies(m_device.pdevice());
@@ -138,6 +165,7 @@ namespace Lumos
     void SwapChain::createImageViews()
     {
         m_swapchainimageviews.resize(m_swapchainimages.size());
+        m_uiimageviews.resize(m_swapchainimages.size());
         for (size_t i = 0; i < m_swapchainimageviews.size(); i++) {
             VkImageViewCreateInfo imageviewinfo {
                 .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -160,6 +188,30 @@ namespace Lumos
             };
             
             if(!VkCheck(vkCreateImageView(m_device.device(), &imageviewinfo, nullptr, &m_swapchainimageviews[i]))) {
+                m_initialized = false;
+                return;
+            }
+
+            VkImageViewCreateInfo uiview {
+                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                .image = m_swapchainimages[i],
+                .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                .format = m_uiformat,
+                .components = {
+                    .r = VK_COMPONENT_SWIZZLE_IDENTITY,
+                    .g = VK_COMPONENT_SWIZZLE_IDENTITY,
+                    .b = VK_COMPONENT_SWIZZLE_IDENTITY,
+                    .a = VK_COMPONENT_SWIZZLE_IDENTITY,
+                },
+                .subresourceRange = {
+                    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                    .baseMipLevel = 0,
+                    .levelCount = 1,
+                    .baseArrayLayer = 0,
+                    .layerCount = 1
+                }
+            };
+            if(!VkCheck(vkCreateImageView(m_device.device(), &uiview, nullptr, &m_uiimageviews[i]))) {
                 m_initialized = false;
                 return;
             }

@@ -21,9 +21,11 @@ namespace Lumos
 
         VkSwapchainKHR swapchain() const;
         VkFormat imageformat() const;
+        VkFormat uiformat() const;
         VkExtent2D extent() const;
         const std::vector<VkImage>& images() const;
         const std::vector<VkImageView>& imageviews() const;
+        const std::vector<VkImageView>& uiviews() const;
         const std::vector<UniqueSemaphore>& renderfinishedsemaphores() const;
         bool initialized() const;
 
@@ -35,8 +37,11 @@ namespace Lumos
         VkSwapchainKHR m_swapchain = VK_NULL_HANDLE;
         std::vector<VkImage> m_swapchainimages;
         VkFormat m_swapchainimageformat;
+        VkFormat m_uiformat;
         VkExtent2D m_swapchainextent;
         std::vector<VkImageView> m_swapchainimageviews;
+        std::vector<VkImageView> m_uiimageviews;
+
         std::vector<UniqueSemaphore> m_renderfinishedsemaphores;
 
         void createSwapchain(VkSwapchainKHR oldswapchain);

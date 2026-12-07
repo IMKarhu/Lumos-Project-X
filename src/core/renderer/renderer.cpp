@@ -125,7 +125,7 @@ namespace Lumos
         .alphablend()
         .depth(true, false)
         .cullMode(VK_CULL_MODE_NONE)
-        .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
+        .colorFormats({m_swapchain->imageformat()})
         .build(*m_device);
         if (!defaultp) {
             ConsoleLogger logger;
@@ -136,32 +136,6 @@ namespace Lumos
             m_defaultpipeline = std::move(defaultp.value());
         }
 
-        //grid
-        const std::array gridlayouts {
-            m_camerasetlayout.handle(),
-        };
-        auto gridbuffer = readShaderFile(shaderPath("grid2d.spv"));
-        if (!gridbuffer) {
-            LS_LOG_ERROR(m_consolelogger, gridbuffer.error());
-            m_initialized = false;
-            return;
-        }
-        auto gridbuilder = PipelineBuilder{}
-        .shader(*gridbuffer)
-        .cullMode(VK_CULL_MODE_NONE)
-        .depthFormat(m_depthformat)
-        .depth(false, false)
-        .alphablend()
-        .colorFormats({m_swapchain->imageformat()})
-        .descriptorSetLayouts(gridlayouts)
-        .pushConstantRange(VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(GridPushConstant), 0)
-        .build(*m_device);
-        if (!gridbuilder) {
-            LS_LOG_VK_ERROR(m_consolelogger, gridbuilder.error());
-            m_initialized = false;
-        } else {
-            m_grid2dpipeline = std::move(gridbuilder.value());
-        }
         createCubeMesh();
         createCubePipeline();
         createDebugPipeline();
@@ -192,6 +166,7 @@ namespace Lumos
             .queue = m_device->graphicsQueue(),
             .imagecount = static_cast<uint32_t>(m_swapchain->images().size()),
             .colorformat = m_swapchain->imageformat(),
+            .uiformat = m_swapchain->uiformat(),
             .depthformat = m_depthformat
         };
     }
@@ -661,10 +636,32 @@ namespace Lumos
             vkCmdBindVertexBuffers(cmdbuf, 0, 1, &debugbuffer, &offset);
             vkCmdDraw(cmdbuf, m_debugvertexcount, 1, 0, 0);
         }
-        if (m_overlay) {
-            m_overlay->record(cmdbuf);
-        }
         endSwapchainRendering(cmdbuf);
+        if (m_overlay) {
+            transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
+                    VK_IMAGE_ASPECT_COLOR_BIT,
+                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            VkRenderingAttachmentInfo ui {
+                .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+                    .imageView = m_swapchain->uiviews()[m_imageindex],
+                    .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+                    .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            };
+            VkRenderingInfoKHR renderinfo {
+                .sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR,
+                    .renderArea = {.offset = {0, 0}, .extent = m_swapchain->extent()},
+                    .layerCount = 1,
+                    .colorAttachmentCount = 1,
+                    .pColorAttachments = &ui,
+            };
+            vkCmdBeginRendering(cmdbuf, &renderinfo);
+            m_overlay->record(cmdbuf);
+            vkCmdEndRendering(cmdbuf);
+        }
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
                 VK_IMAGE_ASPECT_COLOR_BIT,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,

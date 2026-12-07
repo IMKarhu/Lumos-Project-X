@@ -26,6 +26,7 @@ namespace Lumos
         VkQueue queue;
         uint32_t imagecount;
         VkFormat colorformat;
+        VkFormat uiformat;
         VkFormat depthformat;
     };
     /*
