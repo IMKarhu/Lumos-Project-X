@@ -152,7 +152,7 @@ namespace Lumos
         .depthFormat(m_depthformat)
         .depth(false, false)
         .alphablend()
-        .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
+        .colorFormats({m_swapchain->imageformat()})
         .descriptorSetLayouts(gridlayouts)
         .pushConstantRange(VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(GridPushConstant), 0)
         .build(*m_device);
@@ -579,7 +579,6 @@ namespace Lumos
         };
 
         vkCmdPipelineBarrier2(cmdbuf, &dependecyinfo);
-
     }
 
 
@@ -1231,7 +1230,7 @@ namespace Lumos
         .depth(true, true, VK_COMPARE_OP_LESS)
         .deptBias(false)
         .alphablend(false)
-        .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
+        .colorFormats({m_swapchain->imageformat()})
         .depthFormat(m_depthformat)
         .descriptorSetLayouts(layouts)
         .build(*m_device);
@@ -1282,7 +1281,7 @@ namespace Lumos
         .depth(true, false, VK_COMPARE_OP_LESS_OR_EQUAL)
         .deptBias(false)
         .alphablend(false)
-        .colorFormats({VK_FORMAT_B8G8R8A8_SRGB})
+        .colorFormats({m_swapchain->imageformat()})
         .depthFormat(m_depthformat)
         .descriptorSetLayouts(layouts)
         .build(*m_device);
