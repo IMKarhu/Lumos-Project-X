@@ -21,6 +21,7 @@ namespace Lumos
     {
         glm::mat4 model{1.0f};
         glm::vec4 color{1.0f};
+        glm::uvec4 indices{0};
         float emissive = 0.0f;
     };
 
@@ -31,6 +32,7 @@ namespace Lumos
         glm::mat4 normalmatrix{1.0f};
         glm::vec4 color{1.0f};
         glm::vec4 params{0.0f}; // x = emissive
+        glm::uvec4 indices{0};
     };
 
     struct DebugVertex

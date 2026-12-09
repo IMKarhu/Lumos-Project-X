@@ -588,7 +588,8 @@ namespace Lumos
             m_cubepipeline->bind(cmdbuf);
             const std::array cubesets {
                 m_camerasets[m_frameindex],
-                m_meshinstancesets[m_frameindex]
+                m_meshinstancesets[m_frameindex],
+                m_textureset
             };
             vkCmdBindDescriptorSets(cmdbuf,
                     VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -664,7 +665,8 @@ namespace Lumos
                     .model = cube.model,
                     .normalmatrix = glm::transpose(glm::inverse(cube.model)),
                     .color = cube.color,
-                    .params = {cube.emissive, 0.0f, 0.0f, 0.0f}
+                    .params = {cube.emissive, 0.0f, 0.0f, 0.0f},
+                    .indices = cube.indices
                 });
             }
             m_framedata[m_frameindex].meshinstancebuffer.write(instances);
@@ -1103,7 +1105,8 @@ namespace Lumos
         }
         const std::array layouts {
             m_camerasetlayout.handle(),
-            m_meshinstancesetlayout.handle() // set 1: one storage buffer with the instances
+            m_meshinstancesetlayout.handle(), // set 1: one storage buffer with the instances
+            m_texturelayout.handle()
         };
         const std::array bindings {
             Vertex::bindingDescription(0, VK_VERTEX_INPUT_RATE_VERTEX)
