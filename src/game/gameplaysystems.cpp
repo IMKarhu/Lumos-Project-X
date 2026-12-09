@@ -51,7 +51,7 @@ namespace
 
     bool findPlayer(const Ecs& ecs, Entity& player)
     {
-        for (auto ent : ecs.view<PlayerController, Lumos::Transform3D>()) {
+        for (auto ent : ecs.view<PlayerController, Lumos::Transform>()) {
             player = ent;
             return true;
         }
@@ -78,7 +78,7 @@ namespace
     void spawnBolt(Ecs& ecs, const BoltSpawn& spawn)
     {
         auto bolt = ecs.createEntity(spawn.hostile ? "enemybolt" : "firebolt");
-        Lumos::Transform3D transform;
+        Lumos::Transform transform;
         transform.position = spawn.position;
         transform.scale = glm::vec3(0.25f);
         transform.rotation.y = glm::degrees(std::atan2(spawn.direction.x, spawn.direction.z));
@@ -130,7 +130,7 @@ namespace
         PlayerInfo info;
         info.exists = findPlayer(ecs, info.entity);
         if (info.exists) {
-            info.position = ecs.getComponent<Lumos::Transform3D>(info.entity).position;
+            info.position = ecs.getComponent<Lumos::Transform>(info.entity).position;
             info.radius = radiusOf(ecs, info.entity, 0.3f);
         }
         return info;
@@ -204,7 +204,7 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
 
     std::vector<BoltSpawn> spawns;
 
-    for (auto [ent, player, transform] : ecs.each<PlayerController, Lumos::Transform3D>()) {
+    for (auto [ent, player, transform] : ecs.each<PlayerController, Lumos::Transform>()) {
         const float radius = radiusOf(ecs, ent, 0.3f);
 
         player.aimdirection = safeNormalize(flat(aimpoint - transform.position), player.aimdirection);
@@ -259,7 +259,7 @@ void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
 {
     const PlayerInfo player = playerInfo(ecs);
 
-    for (auto [ent, projectile, transform] : ecs.each<Projectile, Lumos::Transform3D>()) {
+    for (auto [ent, projectile, transform] : ecs.each<Projectile, Lumos::Transform>()) {
         projectile.lifetime -= dt;
         transform.position += projectile.velocity * dt;
         if (projectile.lifetime <= 0.0f || grid.overlaps(transform.position, projectile.radius)) {
@@ -282,7 +282,7 @@ void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
             continue;
         }
 
-        for (auto [target, ai, targettransform] : ecs.each<AI, Lumos::Transform3D>()) {
+        for (auto [target, ai, targettransform] : ecs.each<AI, Lumos::Transform>()) {
             const float reach = projectile.radius + radiusOf(ecs, target, 0.35f);
             const glm::vec3 offset = flat(targettransform.position - transform.position);
             if (glm::dot(offset, offset) < reach * reach) {
@@ -298,7 +298,7 @@ void updateAI(Ecs& ecs, float dt)
 {
     const PlayerInfo player = playerInfo(ecs);
 
-    for (auto [ent, ai, transform] : ecs.each<AI, Lumos::Transform3D>()) {
+    for (auto [ent, ai, transform] : ecs.each<AI, Lumos::Transform>()) {
         const glm::vec3 toplayer = flat(player.position - transform.position);
         const float distance = glm::length(toplayer);
         AINavigator* navigator = ecs.hasComponent<AINavigator>(ent) ? &ecs.getComponent<AINavigator>(ent) : nullptr;
@@ -344,7 +344,7 @@ void updateAI(Ecs& ecs, float dt)
 
 void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt)
 {
-    for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform3D>()) {
+    for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform>()) {
         if (!navigator.hasdestination) {
             navigator.path.clear();
             navigator.pathindex = 0;
@@ -385,7 +385,7 @@ void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
     struct Hit { glm::vec3 knockback; float amount; };
     std::vector<Hit> hits;
 
-    for (auto [ent, ai, melee, transform] : ecs.each<AI, MeleeAttack, Lumos::Transform3D>()) {
+    for (auto [ent, ai, melee, transform] : ecs.each<AI, MeleeAttack, Lumos::Transform>()) {
         const glm::vec3 toplayer = flat(player.position - transform.position);
         const float distance = glm::length(toplayer);
         const float radius = radiusOf(ecs, ent, 0.35f);
@@ -443,7 +443,7 @@ void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
     const PlayerInfo player = playerInfo(ecs);
     std::vector<BoltSpawn> spawns;
 
-    for (auto [ent, ai, ranged, transform] : ecs.each<AI, RangedAttack, Lumos::Transform3D>()) {
+    for (auto [ent, ai, ranged, transform] : ecs.each<AI, RangedAttack, Lumos::Transform>()) {
         // an entity with both attacks: the melee one owns the windup once it has started
         if (ecs.hasComponent<MeleeAttack>(ent) && ecs.getComponent<MeleeAttack>(ent).phase != MeleeAttack::Phase::Ready) {
             continue;
@@ -479,7 +479,7 @@ void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
 
 void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt)
 {
-    for (auto [ent, knockback, transform] : ecs.each<Knockback, Lumos::Transform3D>()) {
+    for (auto [ent, knockback, transform] : ecs.each<Knockback, Lumos::Transform>()) {
         if (glm::dot(knockback.velocity, knockback.velocity) > 1e-6f) {
             transform.position = grid.moveAndSlide(transform.position, radiusOf(ecs, ent, 0.3f), knockback.velocity * dt);
         }
@@ -498,7 +498,7 @@ void updateHealth(Ecs& ecs, float dt)
 
         if (ecs.hasComponent<PlayerController>(ent)) {
             // test respawn until there's a real death and home base
-            auto& transform = ecs.getComponent<Lumos::Transform3D>(ent);
+            auto& transform = ecs.getComponent<Lumos::Transform>(ent);
             auto& player = ecs.getComponent<PlayerController>(ent);
             transform.position = {0.0f, 0.6f, 0.0f};
             player.velocity = glm::vec3(0.0f);
@@ -563,7 +563,7 @@ namespace
     Entity spawnEnemyBase(Ecs& ecs, const char* name, glm::vec3 position, glm::vec3 scale, glm::vec4 color, float maxhealth)
     {
         auto enemy = ecs.createEntity(name);
-        Lumos::Transform3D transform;
+        Lumos::Transform transform;
         transform.position = position;
         transform.scale = scale;
         ecs.addComponent(enemy, transform);
@@ -613,7 +613,7 @@ void drawHud(Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw)
     debugdraw.circle({aimpoint.x, 0.02f, aimpoint.z}, 0.25f, {1.0f, 0.7f, 0.3f}, 16);
 
     // health pips above heads, three stacked lines so they read thicker
-    for (auto [ent, health, transform] : ecs.each<Health, Lumos::Transform3D>()) {
+    for (auto [ent, health, transform] : ecs.each<Health, Lumos::Transform>()) {
         const bool isplayer = ecs.hasComponent<PlayerController>(ent);
         const glm::vec3 full = isplayer ? glm::vec3(0.3f, 1.0f, 0.4f) : glm::vec3(1.0f, 0.3f, 0.25f);
         const glm::vec3 empty{0.25f, 0.25f, 0.25f};
@@ -649,10 +649,10 @@ void drawCollisionDebug(Ecs& ecs, const CollisionGrid& grid, Lumos::DebugDraw& d
             }
         }
     }
-    for (auto [ent, collider, transform] : ecs.each<CircleCollider, Lumos::Transform3D>()) {
+    for (auto [ent, collider, transform] : ecs.each<CircleCollider, Lumos::Transform>()) {
         debugdraw.circle({transform.position.x, 0.02f, transform.position.z}, collider.radius, collidercolor);
     }
-    for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform3D>()) {
+    for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform>()) {
         glm::vec3 previous = transform.position;
         previous.y = 0.05f;
         for (size_t i = navigator.pathindex; i < navigator.path.size(); ++i) {

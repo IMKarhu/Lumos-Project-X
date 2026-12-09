@@ -105,36 +105,6 @@ namespace Lumos
         }
 
         updateCameraSets();
-        const std::array descriptorlayouts {
-            m_camerasetlayout.handle(),
-            m_entitysetlayout.handle(),
-            m_texturelayout.handle()
-        };
-        auto buffer = readShaderFile(shaderPath("sprite.spv"));
-        if (!buffer) {
-            LS_LOG_ERROR(m_consolelogger, buffer.error());
-            m_initialized = false;
-            return;
-        }
-        auto defaultp = PipelineBuilder{}
-        .shader(*buffer)
-        .topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST)
-        .descriptorSetLayouts(descriptorlayouts)
-        .depthFormat(m_depthformat)
-        .deptBias(false)
-        .alphablend()
-        .depth(true, false)
-        .cullMode(VK_CULL_MODE_NONE)
-        .colorFormats({m_swapchain->imageformat()})
-        .build(*m_device);
-        if (!defaultp) {
-            ConsoleLogger logger;
-            LS_LOG_VK_ERROR(logger, defaultp.error());
-            m_initialized = false;
-            return;
-        } else {
-            m_defaultpipeline = std::move(defaultp.value());
-        }
 
         createCubeMesh();
         createCubePipeline();
@@ -634,34 +604,6 @@ namespace Lumos
             vkCmdDrawIndexed(cmdbuf, m_cubeindexcount, cubecount, 0, 0, 0);
         }
 
-        m_defaultpipeline->bind(cmdbuf);
-        vkCmdBindDescriptorSets(cmdbuf,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                m_defaultpipeline->layout(),
-                0, 1,
-                &m_camerasets[m_frameindex],
-                0,
-                nullptr);
-        vkCmdBindDescriptorSets(cmdbuf,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                m_defaultpipeline->layout(),
-                1, 1,
-                &m_entityset[m_frameindex],
-                0,
-                nullptr);
-        vkCmdBindDescriptorSets(cmdbuf,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                m_defaultpipeline->layout(),
-                2, 1,
-                &m_textureset,
-                0,
-                nullptr);
-
-        const uint32_t count = renderdata.renderobjects.size();
-        if (count > 0) {
-            vkCmdDraw(cmdbuf, 6, count, 0, 0);
-        }
-
         if (m_debugvertexcount > 0 && m_debugpipeline) {
             m_debugpipeline->bind(cmdbuf);
             vkCmdBindDescriptorSets(cmdbuf,
@@ -711,31 +653,6 @@ namespace Lumos
 
     void Renderer::prepareFrame(VkCommandBuffer cmdbuf, const RenderData& renderdata)
     {
-        std::vector<GpuEntity> m_entities;
-        m_entities.reserve(renderdata.renderobjects.size());
-        for (const auto& object : renderdata.renderobjects) {
-            GpuEntity ent {
-                .positionAndsize = {
-                    object.position.x,
-                    object.position.y,
-                    object.size.x,
-                    object.size.y
-                }
-            };
-            ent.rotationdata.x = object.rotation;
-            ent.color = object.color;
-            ent.uvrect = object.uvrect;
-            ent.indices = {object.textureindex, object.samplerindex, 0, 0};
-            m_entities.push_back(ent);
-        }
-        if (m_entities.size() > MAXENTITIES) {
-            throw std::runtime_error("Too many render entities. should probably separate them more");
-        }
-
-        if (!m_entities.empty()) {
-            m_framedata[m_frameindex].entitybuffer.write(m_entities);
-        }
-
         if (renderdata.cubes.size() > MAXMESHINSTANCES) {
             throw std::runtime_error("Too many cube instances");
         }
@@ -761,20 +678,14 @@ namespace Lumos
 
         const CameraData& camera = renderdata.cameradata;
         CameraUBO ubo{};
-        if (camera.cameratype == CameraType::Perspective) {
-            const VkExtent2D extent = m_swapchain->extent();
-            const float aspect = extent.height > 0
-                ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
-                : 1.0f;
-            ubo.view = Math::perspectiveView(camera);
-            ubo.proj = Math::perspectiveProjection(camera.fov, aspect, camera.znear, camera.zfar);
-            const glm::vec3 eye = Math::orbitPosition(camera.target, camera.distance, camera.pitch, camera.yaw);
-            ubo.position = glm::vec4(eye, 1.0f);
-        } else {
-            ubo.view = Math::view(camera.rotation, camera.position);
-            ubo.proj = Math::orthoProjection(camera.size, camera.zoom);
-            ubo.position = glm::vec4(camera.position, 1.0f);
-        }
+        const VkExtent2D extent = m_swapchain->extent();
+        const float aspect = extent.height > 0
+            ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
+            : 1.0f;
+        ubo.view = Math::perspectiveView(camera);
+        ubo.proj = Math::perspectiveProjection(camera.fov, aspect, camera.znear, camera.zfar);
+        const glm::vec3 eye = Math::orbitPosition(camera.target, camera.distance, camera.pitch, camera.yaw);
+        ubo.position = glm::vec4(eye, 1.0f);
         ubo.viewproj = ubo.proj * ubo.view;
         ubo.invviewproj = glm::inverse(ubo.viewproj);
         m_framedata[m_frameindex].camerabuffer.write(std::span(&ubo, 1));
@@ -889,16 +800,6 @@ namespace Lumos
             }
             data.camerabuffer = std::move(*buf);
             buf = Buffer::create(*m_device,
-                    sizeof(GpuEntity) * MAXENTITIES,
-                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            if (!buf) {
-                return buf.error();
-            }
-
-            data.entitybuffer = std::move(*buf);
-
-            buf = Buffer::create(*m_device,
                     sizeof(GpuMeshInstance) * MAXMESHINSTANCES,
                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -954,11 +855,11 @@ namespace Lumos
             .bindingCount = 1,
             .pBindings = &storagebinding
         };
-        auto entlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, storageinfo);
-        if (!entlayout) {
-            return entlayout.error();
+        auto meshlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, storageinfo);
+        if (!meshlayout) {
+            return meshlayout.error();
         }
-        m_entitysetlayout = std::move(*entlayout);
+        m_meshinstancesetlayout = std::move(*meshlayout);
 
         const std::array<VkDescriptorSetLayoutBinding, 2> bindingss {{
             { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
@@ -1008,23 +909,6 @@ namespace Lumos
                 .pBufferInfo = &bufinfo
             };
             vkUpdateDescriptorSets(m_device->device(), 1, &write, 0, nullptr);
-
-            VkDescriptorBufferInfo storageinfo {
-                .buffer = m_framedata[i].entitybuffer.buffer(),
-                .offset = 0,
-                .range = VK_WHOLE_SIZE
-            };
-            VkWriteDescriptorSet entitywrite {
-                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .dstSet = m_entityset[i],
-                .dstBinding = 0,
-                .dstArrayElement = 0,
-                .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                .pBufferInfo = &storageinfo
-
-            };
-            vkUpdateDescriptorSets(m_device->device(), 1, &entitywrite, 0, nullptr);
 
             VkDescriptorBufferInfo meshinfo {
                 .buffer = m_framedata[i].meshinstancebuffer.buffer(),
@@ -1084,11 +968,11 @@ namespace Lumos
         poolsizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         poolsizes[0].descriptorCount = static_cast<uint32_t>(m_framedata.size());
         poolsizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        poolsizes[1].descriptorCount = static_cast<uint32_t>(m_framedata.size() * 2);
+        poolsizes[1].descriptorCount = static_cast<uint32_t>(m_framedata.size());
 
         VkDescriptorPoolCreateInfo poolinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-            .maxSets = static_cast<uint32_t>(m_framedata.size() * 3 + 1),
+            .maxSets = static_cast<uint32_t>(m_framedata.size() * 2),
             .poolSizeCount = static_cast<uint32_t>(poolsizes.size()),
             .pPoolSizes = poolsizes.data()
         };
@@ -1132,24 +1016,13 @@ namespace Lumos
             return false;
         }
 
-        std::vector<VkDescriptorSetLayout> entitylayouts(m_framedata.size(), m_entitysetlayout.handle());
-        m_entityset.resize(m_framedata.size());
-        VkDescriptorSetAllocateInfo entityallocinfo {
-            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = m_descriptorpool.handle(),
-            .descriptorSetCount = static_cast<uint32_t>(m_entityset.size()),
-            .pSetLayouts = entitylayouts.data()
-        };
-        if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &entityallocinfo, m_entityset.data()))) {
-            return false;
-        }
-
+        std::vector<VkDescriptorSetLayout> meshlayouts(m_framedata.size(), m_meshinstancesetlayout.handle());
         m_meshinstancesets.resize(m_framedata.size());
         VkDescriptorSetAllocateInfo meshallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
             .descriptorPool = m_descriptorpool.handle(),
             .descriptorSetCount = static_cast<uint32_t>(m_meshinstancesets.size()),
-            .pSetLayouts = entitylayouts.data()
+            .pSetLayouts = meshlayouts.data()
         };
         if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &meshallocinfo, m_meshinstancesets.data()))) {
             return false;
@@ -1230,7 +1103,7 @@ namespace Lumos
         }
         const std::array layouts {
             m_camerasetlayout.handle(),
-            m_entitysetlayout.handle() // set 1: one storage buffer with the instances
+            m_meshinstancesetlayout.handle() // set 1: one storage buffer with the instances
         };
         const std::array bindings {
             Vertex::bindingDescription(0, VK_VERTEX_INPUT_RATE_VERTEX)

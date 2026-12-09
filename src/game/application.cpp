@@ -1,5 +1,4 @@
 #include "application.h"
-#include "resources/textureatlas.h"
 #include "gamecomponents.h"
 #include "gameplaysystems.h"
 
@@ -9,42 +8,22 @@ Application::~Application() {}
 void Application::initEngine()
 {
     m_engine.initEngine(1280, 720, "LumosEngine test");
-    auto atlas = m_engine.resourceManager()->getResource<Lumos::TextureAtlas>("testsprite");
     auto cam = m_ecs.createEntity("cameraEntity");
-    Lumos::Transform cameratransform;
     Lumos::Camera camera;
-    cameratransform.position = {0.0f, 0.0f};
-    cameratransform.size = {640, 320};
-    camera.rotation = 1.0f;
-    camera.zoom = 1.0f;
 
-    // test: perspective camera looking at the origin from a fixed angle
-    camera.cameratype = Lumos::CameraType::Perspective;
+    // test: camera looking at the origin from a fixed angle
     camera.target = {0.0f, 0.0f, 0.0f};
     camera.distance = 25.0f;
     camera.pitch = 55.0f;
     camera.yaw = 45.0f;
-    m_ecs.addComponent(cam, cameratransform);
     m_ecs.addComponent(cam, camera);
     m_ecs.addComponent(cam, CameraFollow{});
-    auto ent = m_ecs.createEntity("entity1");
-    Lumos::Transform transform;
-    Lumos::Sprite sprite;
-    transform.position = {0.0f, 0.0f};
-    transform.size = {10.0f, 10.0f};
-    transform.rotation = 0.0f;
-    sprite.color = {1.0f, 0.0f, 0.0f, 1.0f};
-    sprite.uvrect = atlas->uv("floor2");
-    m_ecs.addComponent(ent, transform);
-
-    //test: sprite disabled, it would stand as a big red card in the middle of the cubes
-    // m_ecs.addComponent(ent, sprite);
 
     //test temporary scene: checkerboard floor, a few walls and a "witch" block
     for (int z = -s_platformhalfsize; z <= s_platformhalfsize; ++z) {
         for (int x = -s_platformhalfsize; x <= s_platformhalfsize; ++x) {
             auto tile = m_ecs.createEntity("floor");
-            Lumos::Transform3D t;
+            Lumos::Transform t;
             t.position = {static_cast<float>(x), -0.05f, static_cast<float>(z)};
             t.scale = {0.98f, 0.1f, 0.98f};
             Lumos::CubeMesh mesh;
@@ -58,7 +37,7 @@ void Application::initEngine()
                                  {-9, 6}, {-8, 6}, {-9, 7}, {8, -8}, {8, -7}, {9, -8}, {7, 8}, {8, 8}, {9, 8} };
     for (const auto& w : walls) {
         auto wall = m_ecs.createEntity("wall");
-        Lumos::Transform3D t;
+        Lumos::Transform t;
         t.position = {static_cast<float>(w.x), 1.0f, static_cast<float>(w.y)};
         t.scale = {1.0f, 2.0f, 1.0f};
         m_ecs.addComponent(wall, t);
@@ -66,7 +45,7 @@ void Application::initEngine()
         m_collisiongrid.setSolid(w, true);
     }
     auto witch = m_ecs.createEntity("witch");
-    Lumos::Transform3D wt;
+    Lumos::Transform wt;
     wt.position = {0.0f, 0.6f, 0.0f};
     wt.scale = {0.6f, 1.2f, 0.6f};
     wt.rotation = {0.0f, 30.0f, 0.0f};

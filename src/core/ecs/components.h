@@ -1,23 +1,13 @@
 #pragma once
+#include <cstdint>
 #include <glm/glm.hpp>
 #include <string>
-#include "renderer/renderdata.h"
 
 namespace Lumos
 {
-    struct Transform
-    {
-        glm::vec2 position;
-        glm::vec2 size;
-        float rotation;
-    };
-
+    // orbit camera, looks at target from distance (angles in degrees)
     struct Camera
     {
-        CameraType cameratype = CameraType::Orthographic;
-        float zoom = 1.0f;
-        float rotation = 0.0f;
-
         glm::vec3 target{0.0f};
         float distance = 20.0f;
         float pitch = 55.0f;   // degrees, angle down from horizontal
@@ -25,11 +15,9 @@ namespace Lumos
         float fov = 45.0f;     // degrees, vertical field of view
         float znear = 0.1f;
         float zfar = 200.0f;
-
-        bool zoomed = false;
     };
 
-    struct Transform3D
+    struct Transform
     {
         glm::vec3 position{0.0f};
         glm::vec3 rotation{0.0f};
@@ -40,27 +28,6 @@ namespace Lumos
     {
         glm::vec4 color{1.0f};
         float emissive = 0.0f; // 0 = lit normally, 1 = full color regardless of lighting
-    };
-
-    struct Sprite
-    {
-        glm::vec4 color;
-        glm::vec4 uvrect;
-    };
-
-    struct CameraUBO
-    {
-        glm::mat4 viewproj = glm::mat4(1.0f);
-    };
-
-    struct Model
-    {
-        glm::mat4 model = glm::mat4(1.0f);
-    };
-
-    struct Size
-    {
-        uint32_t size;
     };
 
     struct Id

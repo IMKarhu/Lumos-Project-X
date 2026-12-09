@@ -62,11 +62,9 @@ endfunction()
 
 add_slang_shader_target(compile_shaders
     SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/sprite.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/presentation.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/cube.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/debug.slang
-    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/grid2d.slang
     INCLUDES
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/camera.slang
 )

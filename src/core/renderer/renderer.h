@@ -122,7 +122,6 @@ namespace Lumos
         bool m_framestarted = false;
         uint32_t m_frameindex = 0;
         uint32_t m_imageindex = 0;
-        static constexpr uint32_t MAXENTITIES = 10000;
         static constexpr uint32_t MAXMESHINSTANCES = 10000;
         static constexpr uint32_t MAXDEBUGVERTICES = 65536;
         static constexpr uint32_t MAXBINDLESSTEXTURES = 1024;
@@ -135,7 +134,6 @@ namespace Lumos
             UniqueSemaphore imageavailablesemaphore;
             UniqueFence inflightfence;
             Buffer camerabuffer;
-            Buffer entitybuffer;
             Buffer meshinstancebuffer;
             Buffer debugvertexbuffer;
         };
@@ -153,20 +151,15 @@ namespace Lumos
         UniqueDescriptorSetLayout m_camerasetlayout;
         UniqueDescriptorPool m_descriptorpool;
         std::vector<VkDescriptorSet> m_camerasets;
-        std::unique_ptr<GraphicsPipeline> m_defaultpipeline;
         UniqueDescriptorPool m_bindlesspool;
         uint32_t m_nexttextureidx = 0;
         std::vector<VkSampler> m_bindlesssamplers;
 
-        UniqueDescriptorSetLayout m_entitysetlayout;
-        std::vector<VkDescriptorSet> m_entityset;
-        std::vector<VkDescriptorSet> m_meshinstancesets; // same layout as m_entitysetlayout (one storage buffer)
+        UniqueDescriptorSetLayout m_meshinstancesetlayout; // one storage buffer with the per-instance data
+        std::vector<VkDescriptorSet> m_meshinstancesets;
 
         UniqueDescriptorSetLayout m_texturelayout;
         VkDescriptorSet m_textureset;
-
-        std::unique_ptr<GraphicsPipeline> m_grid2dpipeline;
-        GridPushConstant m_gridpush;
 
         VkFormat m_depthformat = VK_FORMAT_UNDEFINED;
         Image m_depthimage;

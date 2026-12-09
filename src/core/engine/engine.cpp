@@ -6,7 +6,7 @@
 #include <filesystem>
 #include "game.h"
 #include "overlay.h"
-#include "resources/textureatlas.h"
+#include "resources/texture.h"
 #include "math/projection.h"
 
 namespace Lumos
@@ -44,13 +44,8 @@ namespace Lumos
             }
 
             m_resourcemanager = std::make_unique<ResourceManager>(*m_renderer);
-            Lumos::AtlasDescription desc;
-            desc.regions["test"] = {{0, 0}, {64, 32}};
-            desc.regions["test2"] = {{64, 0}, {64, 32}};
             auto checkboard = m_resourcemanager->load<Lumos::Texture>("default_checkerboard",
                     std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"defaultcheckerboard.ktx2");
-            auto tex = m_resourcemanager->load<Lumos::TextureAtlas>("testsprite",
-                    std::filesystem::path(LUMOS_ASSET_DIR) / "testjsons" / "test.json");
 
             m_initialized = true;
         }
@@ -114,12 +109,6 @@ namespace Lumos
         RenderData renderdata{};
         for (auto ent : ecs.view<Camera>()) {
             auto& cam = ecs.getComponent<Camera>(ent);
-            auto& transform = ecs.getComponent<Transform>(ent);
-            renderdata.cameradata.position = glm::vec3(transform.position, 0.0);
-            renderdata.cameradata.size = transform.size;
-            renderdata.cameradata.cameratype = cam.cameratype;
-            renderdata.cameradata.rotation = cam.rotation;
-            renderdata.cameradata.zoom = cam.zoom;
             renderdata.cameradata.target = cam.target;
             renderdata.cameradata.distance = cam.distance;
             renderdata.cameradata.pitch = cam.pitch;
@@ -128,21 +117,9 @@ namespace Lumos
             renderdata.cameradata.znear = cam.znear;
             renderdata.cameradata.zfar = cam.zfar;
         }
-        for (auto ent : ecs.view<Sprite>()) {
-            auto& sprite = ecs.getComponent<Sprite>(ent);
-            auto& transform = ecs.getComponent<Transform>(ent);
-            RenderObject obj {
-                .position = transform.position,
-                .size = transform.size,
-                .rotation = transform.rotation,
-                .color = sprite.color,
-                .uvrect = sprite.uvrect
-            };
-            renderdata.renderobjects.push_back(obj);
-        }
-        for (auto ent : ecs.view<CubeMesh, Transform3D>()) {
+        for (auto ent : ecs.view<CubeMesh, Transform>()) {
             const auto& cube = ecs.getComponent<CubeMesh>(ent);
-            const auto& transform = ecs.getComponent<Transform3D>(ent);
+            const auto& transform = ecs.getComponent<Transform>(ent);
             renderdata.cubes.push_back({
                 .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
                 .color = cube.color,
