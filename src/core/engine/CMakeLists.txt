@@ -4,5 +4,6 @@ target_sources(lumos_core
         engine.cpp
         logging.h
         logging.cpp
-        game.h
+        iapplication.h
+        overlay.h
 )

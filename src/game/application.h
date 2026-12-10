@@ -1,23 +1,24 @@
 #pragma once
-#include "engine/game.h"
-#include "engine/engine.h"
+#include "engine/iapplication.h"
 #include "ecs/ecs.h"
 #include "collisiongrid.h"
 
-class Application : public Lumos::Game
+namespace Lumos
+{
+    class LumosEngine;
+}
+class Application : public Lumos::IApplication
 {
 public:
-    Application();
+    explicit Application(Lumos::LumosEngine& engine);
     ~Application() override;
-    void initEngine();
-    void run();
+    void init();
     void fixedUpdate(float dt) override;
     void update(float dt, float alpha) override;
     Ecs& world() override;
-    Lumos::LumosEngine& engine();
 
 private:
-    Lumos::LumosEngine m_engine;
+    Lumos::LumosEngine& m_engine;
     Ecs m_ecs;
     static constexpr int s_platformhalfsize = 12;
     CollisionGrid m_collisiongrid{{-s_platformhalfsize, -s_platformhalfsize},

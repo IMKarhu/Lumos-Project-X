@@ -1,5 +1,5 @@
 #include "editoroverlay.h"
-#include "engine/game.h"
+#include "engine/engine.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
@@ -58,7 +58,7 @@ namespace Lumos::Editor
         ImGui::NewFrame();
     }
 
-    void EditorOverlay::draw(Game& game)
+    void EditorOverlay::draw(IApplication& app)
     {
         if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
             m_visible = !m_visible;

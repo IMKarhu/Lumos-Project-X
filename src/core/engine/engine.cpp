@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <filesystem>
-#include "game.h"
+#include "iapplication.h"
 #include "overlay.h"
 #include "resources/texture.h"
 #include "math/projection.h"
@@ -13,7 +13,7 @@ namespace Lumos
 {
     LumosEngine::LumosEngine() {}
 
-    void LumosEngine::initEngine(int width, int height, const std::string& name)
+    bool LumosEngine::initEngine(int width, int height, const std::string& name)
     {
         if (!m_initialized) {
             m_window = std::make_unique<Window>();
@@ -21,7 +21,7 @@ namespace Lumos
             // and otherwise we always return true
             if (!m_window->initWindow(width, height, name)) {
                 m_initialized = false;
-                return;
+                return m_initialized;
             } else {
                 m_window->setWindowTitle(name);
                 m_window->setResizeCallback([this](int width, int height) {
@@ -40,7 +40,7 @@ namespace Lumos
             m_renderer = std::make_unique<Renderer>(*m_window, config);
             if (!m_renderer->initialized()) {
                 m_initialized = false;
-                return;
+                return m_initialized;
             }
 
             m_resourcemanager = std::make_unique<ResourceManager>(*m_renderer);
@@ -49,10 +49,13 @@ namespace Lumos
 
             m_initialized = true;
         }
+        return m_initialized;
     }
 
-    void LumosEngine::run(Game& game)
+    void LumosEngine::run(IApplication& app)
     {
+        // this should never happen
+        // now that initializing is checked even before application is constructed
         if (!m_initialized) {
             throw std::runtime_error("Engine not initialized");
         }
@@ -79,7 +82,7 @@ namespace Lumos
             while (m_accumulator >= m_fixeddelta && steps < maxsteps)
             {
                 m_input.beginFixedStep();
-                game.fixedUpdate(static_cast<float>(m_fixeddelta));
+                app.fixedUpdate(static_cast<float>(m_fixeddelta));
                 m_input.endFixedStep();
                 m_accumulator -= m_fixeddelta;
                 ++steps;
@@ -88,11 +91,11 @@ namespace Lumos
                 m_accumulator = 0.0;
             }
 
-            game.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
+            app.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
             if (m_overlay) {
-                m_overlay->draw(game);
+                m_overlay->draw(app);
             }
-            render(game.world());
+            render(app.world());
         }
         waitIdle();
     }

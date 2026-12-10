@@ -3,10 +3,10 @@ class Ecs;
 
 namespace Lumos
 {
-    class Game
+    class IApplication
     {
     public:
-        virtual ~Game() = default;
+        virtual ~IApplication() = default;
         virtual void fixedUpdate(float dt) = 0;
         virtual void update(float dt, float alpha) = 0;
         virtual Ecs& world() = 0;

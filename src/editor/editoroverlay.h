@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/engine.h"
+#include "engine/iapplication.h"
 #include "engine/overlay.h"
 
 namespace Lumos::Editor
@@ -10,7 +11,7 @@ namespace Lumos::Editor
             explicit EditorOverlay(LumosEngine& engine);
             ~EditorOverlay() override;
             void beginFrame() override;
-            void draw(Game& game) override;
+            void draw(IApplication& app) override;
             void record(VkCommandBuffer cmdbuf) override;
             bool wantsMouse() override;
             bool wantskeyboard() override;

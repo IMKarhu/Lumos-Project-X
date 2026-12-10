@@ -1,13 +1,15 @@
 #include "application.h"
+#include "engine/engine.h"
 #include "gamecomponents.h"
 #include "gameplaysystems.h"
 
-Application::Application() {}
+Application::Application(Lumos::LumosEngine& engine)
+    : m_engine(engine) {}
+
 Application::~Application() {}
 
-void Application::initEngine()
+void Application::init()
 {
-    m_engine.initEngine(1280, 720, "LumosEngine test");
     auto cam = m_ecs.createEntity("cameraEntity");
     Lumos::Camera camera;
 
@@ -60,11 +62,6 @@ void Application::initEngine()
 
     // spawnMeleeEnemy(m_ecs, {4.0f, 0.45f, -4.0f});
     // spawnRangedEnemy(m_ecs, {-4.0f, 0.55f, 4.0f});
-}
-
-void Application::run()
-{
-    m_engine.run(*this);
 }
 
 void Application::fixedUpdate(float dt)
@@ -126,9 +123,4 @@ void Application::update(float dt, float alpha)
 Ecs& Application::world()
 {
     return m_ecs;
-}
-
-Lumos::LumosEngine& Application::engine()
-{
-    return m_engine;
 }

@@ -13,13 +13,13 @@
 
 namespace Lumos
 {
-    class Game;
+    class IApplication;
     class LumosEngine
     {
     public:
         LumosEngine();
-        void initEngine(int width, int height, const std::string& name);
-        void run(Game& game);
+        [[nodiscard]] bool initEngine(int width, int height, const std::string& name);
+        void run(IApplication& app);
         void update(double dt);
         void render(Ecs& ecs);
         void setTimeScale(double scale);
