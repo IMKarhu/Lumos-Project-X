@@ -91,17 +91,6 @@ void Application::fixedUpdate(float dt)
 
 void Application::update(float dt, float alpha)
 {
-    m_framecount++;
-    m_fpstime += dt;
-    if (m_fpstime >= 1.0f) {
-        const uint64_t framessincelastupdate = m_framecount - m_lastfpsframe;
-        const double fps = framessincelastupdate / m_fpstime;
-        const double avgms = (m_fpstime / framessincelastupdate) * 1000.0;
-        m_engine.setTitle(std::format("Lumos engine test. Fps: {:.5} | avg Ms: {:.2f}", fps, avgms));
-        m_fpstime = 0.0f;
-        m_lastfpsframe = m_framecount;
-    }
-
     const auto& input = m_engine.input();
     if (input.keyPressed(GLFW_KEY_ESCAPE)) {
         m_engine.window()->setWindowShouldClose(true);

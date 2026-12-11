@@ -8,6 +8,7 @@
 #include "overlay.h"
 #include "resources/texture.h"
 #include "math/projection.h"
+#include "scopedtimer.h"
 
 namespace Lumos
 {
@@ -32,7 +33,7 @@ namespace Lumos
                 m_initialized = true;
             }
 
-            RendererConfig config {
+            RendererConfig config = {
                 .framesinflight = 2,
                 .validationlayers = true,
                 .vsync = true
@@ -64,38 +65,54 @@ namespace Lumos
 
         while (m_running)
         {
-            processEvents();
+            const auto framestart = ScopedTimer::clock::now();
+            m_sample = {};
+            {
+                ScopedTimer timer(m_sample[CpuSlot::Events]);
+                processEvents();
+            }
             if (m_overlay) {
+                ScopedTimer timer(m_sample[CpuSlot::Overlay]);
                 m_overlay->beginFrame();
                 m_input.setBlocked(m_overlay->wantskeyboard(), m_overlay->wantsMouse());
             }
 
             const double delta = deltatime();
-            if (!m_paused) {
-                m_accumulator += delta * m_timescale;
-            } else if (m_steprequested) {
-                m_accumulator = m_fixeddelta;
-                m_steprequested = false;
-            }
-
-            int steps = 0;
-            while (m_accumulator >= m_fixeddelta && steps < maxsteps)
             {
-                m_input.beginFixedStep();
-                app.fixedUpdate(static_cast<float>(m_fixeddelta));
-                m_input.endFixedStep();
-                m_accumulator -= m_fixeddelta;
-                ++steps;
-            }
-            if (steps == maxsteps) {
-                m_accumulator = 0.0;
+                ScopedTimer timer(m_sample[CpuSlot::Update]);
+                if (!m_paused) {
+                    m_accumulator += delta * m_timescale;
+                } else if (m_steprequested) {
+                    m_accumulator = m_fixeddelta;
+                    m_steprequested = false;
+                }
+                int steps = 0;
+                while (m_accumulator >= m_fixeddelta && steps < maxsteps)
+                {
+                    m_input.beginFixedStep();
+                    app.fixedUpdate(static_cast<float>(m_fixeddelta));
+                    m_input.endFixedStep();
+                    m_accumulator -= m_fixeddelta;
+                    ++steps;
+                }
+                if (steps == maxsteps) {
+                    m_accumulator = 0.0;
+                }
+
+                app.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
             }
 
-            app.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
             if (m_overlay) {
+                ScopedTimer timer(m_sample[CpuSlot::Overlay]);
                 m_overlay->draw(app);
             }
             render(app.world());
+
+            auto& sample = m_sample;
+            sample[CpuSlot::Frame] = std::chrono::duration<float, std::milli>(ScopedTimer::clock::now() - framestart).count();
+            sample[CpuSlot::Wait] = sample[CpuSlot::Fence] + sample[CpuSlot::Acquire] + sample[CpuSlot::Present];
+            sample[CpuSlot::Work] = sample[CpuSlot::Frame] - sample[CpuSlot::Wait];
+            m_framestats.push(sample);
         }
         waitIdle();
     }
@@ -110,27 +127,38 @@ namespace Lumos
             return;
         }
         RenderData renderdata{};
-        for (auto ent : ecs.view<Camera>()) {
-            auto& cam = ecs.getComponent<Camera>(ent);
-            renderdata.cameradata.target = cam.target;
-            renderdata.cameradata.distance = cam.distance;
-            renderdata.cameradata.pitch = cam.pitch;
-            renderdata.cameradata.yaw = cam.yaw;
-            renderdata.cameradata.fov = cam.fov;
-            renderdata.cameradata.znear = cam.znear;
-            renderdata.cameradata.zfar = cam.zfar;
+        {
+            ScopedTimer timer(m_sample[CpuSlot::BuildRenderData]);
+            for (auto ent : ecs.view<Camera>()) {
+                auto& cam = ecs.getComponent<Camera>(ent);
+                renderdata.cameradata.target = cam.target;
+                renderdata.cameradata.distance = cam.distance;
+                renderdata.cameradata.pitch = cam.pitch;
+                renderdata.cameradata.yaw = cam.yaw;
+                renderdata.cameradata.fov = cam.fov;
+                renderdata.cameradata.znear = cam.znear;
+                renderdata.cameradata.zfar = cam.zfar;
+            }
+            for (auto ent : ecs.view<CubeMesh, Transform>()) {
+                const auto& cube = ecs.getComponent<CubeMesh>(ent);
+                const auto& transform = ecs.getComponent<Transform>(ent);
+                renderdata.cubes.push_back({
+                        .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
+                        .color = cube.color,
+                        .emissive = cube.emissive
+                        });
+            }
+            renderdata.debuglines = m_debugdraw.takeVertices();
         }
-        for (auto ent : ecs.view<CubeMesh, Transform>()) {
-            const auto& cube = ecs.getComponent<CubeMesh>(ent);
-            const auto& transform = ecs.getComponent<Transform>(ent);
-            renderdata.cubes.push_back({
-                .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
-                .color = cube.color,
-                .emissive = cube.emissive
-            });
-        }
-        renderdata.debuglines = m_debugdraw.takeVertices();
-        m_renderer->render(renderdata);
+        const RenderStats rendstats = m_renderer->render(renderdata);
+        m_sample[CpuSlot::Fence] = rendstats.fencems;
+        m_sample[CpuSlot::Acquire] = rendstats.acquirems;
+        m_sample[CpuSlot::Present] = rendstats.presentms;
+        m_sample[CpuSlot::Prepare] = rendstats.preparems;
+        m_sample[CpuSlot::Record] = rendstats.recordms;
+        m_sample[CpuSlot::Submit] = rendstats.submitms;
+        m_sample.instances = rendstats.instances;
+        m_sample.drawcalls = rendstats.drawcalls;
     }
 
     void LumosEngine::setTimeScale(double scale)
@@ -206,6 +234,21 @@ namespace Lumos
         if (m_window->shouldClose()) {
             m_running = false;
         }
+    }
+
+    const FrameStats& LumosEngine::frameStats() const
+    {
+        return m_framestats;
+    }
+
+    void LumosEngine::setVsync(bool enabled)
+    {
+        m_renderer->setvSync(enabled);
+    }
+
+    bool LumosEngine::vsync() const
+    {
+        return m_renderer->vsync();
     }
 
     void LumosEngine::setTitle(const std::string& title)

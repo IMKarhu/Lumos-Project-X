@@ -20,6 +20,7 @@
 #include "vertex.h"
 #include "primitives.h"
 #include "engine/overlay.h"
+#include "engine/scopedtimer.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace Lumos
@@ -186,6 +187,18 @@ namespace Lumos
         m_overlay = overlay;
     }
 
+    void Renderer::setvSync(bool enabled)
+    {
+        if (enabled != m_config.vsync) {
+            m_pendingvsync = enabled;
+        }
+    }
+
+    bool Renderer::vsync() const
+    {
+        return m_config.vsync;
+    }
+
     std::expected<Image, VkResult> Renderer::createImage(const ImageDescription& desc)
     {
         auto image = Image::create(*m_device, desc);
@@ -340,14 +353,23 @@ namespace Lumos
         endSingleTimeCommands(cmdbuf);
     }
 
-    void Renderer::render(const RenderData& renderdata)
+    RenderStats Renderer::render(const RenderData& renderdata)
     {
-        if (!beginFrame()) {
-            return;
+        RenderStats stats{};
+        applyPendingVsync();
+        if (!beginFrame(stats)) {
+            return stats;
         }
-        prepareFrame(currentCommandBuffer(), renderdata);
-        recordCommands(currentCommandBuffer(), renderdata);
-        endFrame();
+        {
+            ScopedTimer timer(stats.preparems);
+            prepareFrame(currentCommandBuffer(), renderdata);
+        }
+        {
+            ScopedTimer timer(stats.recordms);
+            recordCommands(currentCommandBuffer(), renderdata, stats);
+        }
+        endFrame(stats);
+        return stats;
     }
 
     void Renderer::waitIdle()
@@ -369,16 +391,24 @@ namespace Lumos
     /*********PRIVATE*********/
     /*************************/
 
-    bool Renderer::beginFrame()
+    bool Renderer::beginFrame(RenderStats& stats)
     {
         auto& frame = m_framedata[m_frameindex];
-        VkCheck(vkWaitForFences(m_device->device(), 1, frame.inflightfence.handlePtr(), VK_TRUE, UINT64_MAX));
-        VkResult result = vkAcquireNextImageKHR(m_device->device(),
-                                                m_swapchain->swapchain(),
-                                                UINT64_MAX,
-                                                frame.imageavailablesemaphore.handle(),
-                                                VK_NULL_HANDLE,
-                                                &m_imageindex);
+        {
+            ScopedTimer timer(stats.fencems);
+            VkCheck(vkWaitForFences(m_device->device(), 1, frame.inflightfence.handlePtr(), VK_TRUE, UINT64_MAX));
+        }
+
+        VkResult result;
+        {
+            ScopedTimer timer(stats.acquirems);
+            result = vkAcquireNextImageKHR(m_device->device(),
+                    m_swapchain->swapchain(),
+                    UINT64_MAX,
+                    frame.imageavailablesemaphore.handle(),
+                    VK_NULL_HANDLE,
+                    &m_imageindex);
+        }
         if (result == VK_ERROR_OUT_OF_DATE_KHR)
         {
             LS_LOG_INFO(m_consolelogger, "swapchain out of date");
@@ -399,46 +429,53 @@ namespace Lumos
         return true;
     }
 
-    void Renderer::endFrame()
+    void Renderer::endFrame(RenderStats& stats)
     {
         auto& frame = m_framedata[m_frameindex];
-        VkCheck(vkEndCommandBuffer(frame.cmdbuf));
+        std::array<VkSemaphore, 1> signalSemaphores = {
+            m_swapchain->renderfinishedsemaphores()[m_imageindex].handle()
+        };
+        {
+            ScopedTimer timer(stats.submitms);
+            VkCheck(vkEndCommandBuffer(frame.cmdbuf));
+            VkSubmitInfo submitinfo{};
+            submitinfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            VkSemaphore waitSemaphores[] = { frame.imageavailablesemaphore.handle() };
+            VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
+            submitinfo.waitSemaphoreCount = 1;
+            submitinfo.pWaitSemaphores = waitSemaphores;
+            submitinfo.pWaitDstStageMask = waitStages;
+            submitinfo.commandBufferCount = 1;
+            submitinfo.pCommandBuffers = &frame.cmdbuf;
+            // VkSemaphore signalSemaphores[] = { m_swapchain->renderfinishedsemaphores()[m_imageindex].handle() };
+            submitinfo.signalSemaphoreCount = 1;
+            submitinfo.pSignalSemaphores = signalSemaphores.data();
 
-        VkSubmitInfo submitinfo{};
-        submitinfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            VkCheck(vkResetFences(m_device->device(), 1, frame.inflightfence.handlePtr()));
 
-        VkSemaphore waitSemaphores[] = { frame.imageavailablesemaphore.handle() };
-        VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-        submitinfo.waitSemaphoreCount = 1;
-        submitinfo.pWaitSemaphores = waitSemaphores;
-        submitinfo.pWaitDstStageMask = waitStages;
-        submitinfo.commandBufferCount = 1;
-        submitinfo.pCommandBuffers = &frame.cmdbuf;
-        VkSemaphore signalSemaphores[] = { m_swapchain->renderfinishedsemaphores()[m_imageindex].handle() };
-        submitinfo.signalSemaphoreCount = 1;
-        submitinfo.pSignalSemaphores = signalSemaphores;
-
-        VkCheck(vkResetFences(m_device->device(), 1, frame.inflightfence.handlePtr()));
-
-        VkCheck(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, frame.inflightfence.handle()));
-
-        VkPresentInfoKHR presentinfo{};
-        presentinfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-        presentinfo.waitSemaphoreCount = 1;
-        presentinfo.pWaitSemaphores = signalSemaphores;
-        VkSwapchainKHR swapChains[] = { m_swapchain->swapchain() };
-        presentinfo.swapchainCount = 1;
-        presentinfo.pSwapchains = swapChains;
-        presentinfo.pImageIndices = &m_imageindex;
-        presentinfo.pResults = nullptr;
-
-        VkResult res = vkQueuePresentKHR(m_device->presentQueue(), &presentinfo);
-        if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_SUBOPTIMAL_KHR || m_framebufferresized) {
-            LS_LOG_INFO(m_consolelogger, "swapchain out of date, suboptimal or framebuffer was resized");
-            recreateSwapchain();
+            VkCheck(vkQueueSubmit(m_device->graphicsQueue(), 1, &submitinfo, frame.inflightfence.handle()));
         }
-        else if (res != VK_SUCCESS) {
-            throw std::runtime_error("failed to present swapchain image");
+
+        {
+            ScopedTimer timer(stats.presentms);
+            VkPresentInfoKHR presentinfo{};
+            presentinfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+            presentinfo.waitSemaphoreCount = 1;
+            presentinfo.pWaitSemaphores = signalSemaphores.data();
+            VkSwapchainKHR swapChains[] = { m_swapchain->swapchain() };
+            presentinfo.swapchainCount = 1;
+            presentinfo.pSwapchains = swapChains;
+            presentinfo.pImageIndices = &m_imageindex;
+            presentinfo.pResults = nullptr;
+
+            VkResult res = vkQueuePresentKHR(m_device->presentQueue(), &presentinfo);
+            if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_SUBOPTIMAL_KHR || m_framebufferresized) {
+                LS_LOG_INFO(m_consolelogger, "swapchain out of date, suboptimal or framebuffer was resized");
+                recreateSwapchain();
+            }
+            else if (res != VK_SUCCESS) {
+                throw std::runtime_error("failed to present swapchain image");
+            }
         }
         m_framestarted = false;
         m_frameindex = (m_frameindex + 1) % m_config.framesinflight;
@@ -567,7 +604,7 @@ namespace Lumos
     }
 
 
-    void Renderer::recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata)
+    void Renderer::recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata, RenderStats& stats)
     {
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
                 VK_IMAGE_ASPECT_COLOR_BIT,
@@ -603,6 +640,8 @@ namespace Lumos
             vkCmdBindVertexBuffers(cmdbuf, 0, 1, &vertexbuffer, &offset);
             vkCmdBindIndexBuffer(cmdbuf, m_cubeindexbuffer.buffer(), 0, VK_INDEX_TYPE_UINT32);
             vkCmdDrawIndexed(cmdbuf, m_cubeindexcount, cubecount, 0, 0, 0);
+            stats.instances = cubecount;
+            ++stats.drawcalls;
         }
 
         if (m_debugvertexcount > 0 && m_debugpipeline) {
@@ -618,6 +657,7 @@ namespace Lumos
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmdbuf, 0, 1, &debugbuffer, &offset);
             vkCmdDraw(cmdbuf, m_debugvertexcount, 1, 0, 0);
+            ++stats.drawcalls;
         }
         endSwapchainRendering(cmdbuf);
         if (m_overlay) {
@@ -1071,6 +1111,16 @@ namespace Lumos
         };
         vkCmdCopyBuffer(cmdbuf, src.buffer(), dst.buffer(), 1, &region);
         endSingleTimeCommands(cmdbuf); // waits for the queue, so the staging buffer can be freed after
+    }
+
+    void Renderer::applyPendingVsync()
+    {
+        if (!m_pendingvsync) {
+            return;
+        }
+        m_config.vsync = *m_pendingvsync;
+        m_pendingvsync.reset();
+        recreateSwapchain();
     }
 
     void Renderer::createCubeMesh()

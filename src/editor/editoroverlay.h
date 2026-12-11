@@ -23,7 +23,7 @@ namespace Lumos::Editor
             bool m_hasselection = false;
             bool m_showtoolbar = false;
 
-            void drawToolbar();
+            void timingStats();
             void drawHierarchy(Ecs& ecs);
             void drawMenuBar();
     };

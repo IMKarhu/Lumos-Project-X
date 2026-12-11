@@ -5,11 +5,13 @@
 #include "windowing/input.h"
 #include "renderer/renderer.h"
 #include "renderer/debugdraw.h"
+#include "framestats.h"
 #include "logging.h"
 #include "ecs/ecs.h"
 #include <string>
 #include <memory>
 #include <chrono>
+#include <optional>
 
 namespace Lumos
 {
@@ -38,6 +40,9 @@ namespace Lumos
         double deltatime();
         bool running() const;
         void processEvents();
+        const FrameStats& frameStats() const;
+        void setVsync(bool enabled);
+        bool vsync() const;
 
         void setTitle(const std::string& title);
         void waitIdle();
@@ -51,6 +56,8 @@ namespace Lumos
         double m_timescale = 1.0;
         bool m_paused = false;
         bool m_steprequested = false;
+        FrameStats m_framestats;
+        FrameSample m_sample;
 
         std::unique_ptr<Window> m_window;
         std::unique_ptr<Renderer> m_renderer;

@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <vector>
 #include <memory>
+#include <optional>
 
 #include "rendererconfig.h"
 #include "renderdata.h"
@@ -10,6 +11,7 @@
 #include "buffer.h"
 #include "image.h"
 #include "sampler.h"
+#include "renderstats.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -49,7 +51,7 @@ namespace Lumos
         Renderer(const Renderer&) = delete;
         Renderer& operator=(const Renderer&) = delete;
 
-        void render(const RenderData& renderdata);
+        RenderStats render(const RenderData& renderdata);
         void waitIdle();
         void windowResized(bool resized);
         bool initialized() const;
@@ -58,6 +60,8 @@ namespace Lumos
         uint32_t registerSampler(VkSampler sampler);
         VulkanCtx context() const;
         void setOverlay(Overlay* overlay);
+        void setvSync(bool enabled);
+        bool vsync() const;
 
         std::expected<Image, VkResult> createImage(const ImageDescription& desc);
         std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);
@@ -76,8 +80,8 @@ namespace Lumos
                                    VkImageLayout newlayout);
         void copyBufferToImage(const Buffer& buffer, const Image& image, uint32_t levelcount, std::span<const VkDeviceSize> leveloffsets);
     private:
-        bool beginFrame();
-        void endFrame();
+        bool beginFrame(RenderStats& stats);
+        void endFrame(RenderStats& stats);
         void beginSwapchainRendering(VkCommandBuffer cmdbuf);
         void endSwapchainRendering(VkCommandBuffer cmdbuf);
         void transitionImage(VkCommandBuffer cmdbuf, VkImage image,
@@ -91,7 +95,7 @@ namespace Lumos
                              VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
                              VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst);
 
-        void recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata);
+        void recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata, RenderStats& stats);
         void prepareFrame(VkCommandBuffer cmdbuf, const RenderData& renderdata);
         VkCommandBuffer currentCommandBuffer() const;
         VkCommandBuffer beginSingleTimeCommands();
@@ -110,6 +114,7 @@ namespace Lumos
         void createDebugPipeline();
         std::expected<Buffer, VkResult> createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
         void copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size);
+        void applyPendingVsync();
         Window& m_window;
         ConsoleLogger m_consolelogger;
         std::unique_ptr<Device> m_device;
@@ -120,6 +125,8 @@ namespace Lumos
         bool m_initialized = false;
         bool m_framebufferresized = false;
         bool m_framestarted = false;
+        std::optional<bool> m_pendingvsync = false;
+
         uint32_t m_frameindex = 0;
         uint32_t m_imageindex = 0;
         static constexpr uint32_t MAXMESHINSTANCES = 10000;

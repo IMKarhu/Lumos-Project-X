@@ -22,6 +22,7 @@ target_sources(lumos_core
         debugdraw.cpp
         vkunique.h
         vkunique.cpp
+        renderstats.h
 )
 
 

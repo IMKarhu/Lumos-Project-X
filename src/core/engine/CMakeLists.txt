@@ -6,4 +6,6 @@ target_sources(lumos_core
         logging.cpp
         iapplication.h
         overlay.h
+        scopedtimer.h
+        framestats.h
 )
