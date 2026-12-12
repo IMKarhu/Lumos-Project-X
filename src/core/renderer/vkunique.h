@@ -84,5 +84,5 @@ namespace Lumos
     using UniqueImage = VkUnique<VkImage, vkDestroyImage>;
     using UniqueImageView = VkUnique<VkImageView, vkDestroyImageView>;
     using UniqueSampler = VkUnique<VkSampler, vkDestroySampler>;
-
+    using UniqueQueryPool = VkUnique<VkQueryPool, vkDestroyQueryPool>;
 }

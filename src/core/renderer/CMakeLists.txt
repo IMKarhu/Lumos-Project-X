@@ -23,6 +23,8 @@ target_sources(lumos_core
         vkunique.h
         vkunique.cpp
         renderstats.h
+        gputimer.h
+        gputimer.cpp
 )
 
 

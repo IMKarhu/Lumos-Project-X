@@ -157,6 +157,16 @@ namespace Lumos
         return m_presentqueue;
     }
 
+    VkPhysicalDeviceProperties Device::properties() const
+    {
+        return m_properties;
+    }
+
+    uint32_t Device::timestampvalidbits() const
+    {
+        return m_timestampvalidbits;
+    }
+
     bool Device::initialized() const
     {
         return m_initialized;
@@ -315,6 +325,7 @@ namespace Lumos
 
     void Device::createLogicalDevice()
     {
+        vkGetPhysicalDeviceProperties(m_physicaldevice, &m_properties);
         QueueFamilyIndices indices = findQueueFamilies(m_physicaldevice);
         std::vector<VkDeviceQueueCreateInfo> queinfo{};
         std::set<uint32_t> uniquefamilies = { indices.graphicsFamily.value(), indices.presentFamily.value() };
@@ -328,6 +339,14 @@ namespace Lumos
             };
             queinfo.push_back(deviceinfo);
         }
+
+        uint32_t familycount = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(m_physicaldevice, &familycount, nullptr);
+
+        std::vector<VkQueueFamilyProperties> families(familycount);
+        vkGetPhysicalDeviceQueueFamilyProperties(m_physicaldevice, &familycount, families.data());
+        m_timestampvalidbits = families[indices.graphicsFamily.value()].timestampValidBits;
+
         VkPhysicalDeviceVulkan11Features features11 {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
             .shaderDrawParameters = VK_TRUE,
@@ -339,7 +358,8 @@ namespace Lumos
                 .shaderSampledImageArrayNonUniformIndexing = VK_TRUE,
                 .descriptorBindingSampledImageUpdateAfterBind = VK_TRUE,
                 .descriptorBindingPartiallyBound = VK_TRUE,
-                .runtimeDescriptorArray = VK_TRUE
+                .runtimeDescriptorArray = VK_TRUE,
+                .bufferDeviceAddress = VK_TRUE
         };
         VkPhysicalDeviceSynchronization2Features sync2features {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES,

@@ -11,7 +11,6 @@
 #include <string>
 #include <memory>
 #include <chrono>
-#include <optional>
 
 namespace Lumos
 {
@@ -43,6 +42,7 @@ namespace Lumos
         const FrameStats& frameStats() const;
         void setVsync(bool enabled);
         bool vsync() const;
+        bool gputimingvalid() const;
 
         void setTitle(const std::string& title);
         void waitIdle();
@@ -56,6 +56,7 @@ namespace Lumos
         double m_timescale = 1.0;
         bool m_paused = false;
         bool m_steprequested = false;
+        bool m_gputimingvalid = false;
         FrameStats m_framestats;
         FrameSample m_sample;
 

@@ -76,6 +76,12 @@ namespace Lumos
          * come up with a something to handle it
          */
         createCommandBuffers();
+
+        m_gputimer.create(*m_device, m_config.framesinflight);
+        if (!m_gputimer.enabled()) {
+            LS_LOG_INFO(m_consolelogger, "GPU Timing disabled");
+        }
+
         if (!VkCheck(createSyncObjects())) {
             m_initialized = false;
             return;
@@ -369,6 +375,11 @@ namespace Lumos
             recordCommands(currentCommandBuffer(), renderdata, stats);
         }
         endFrame(stats);
+
+        stats.gpuvalid = m_gputimer.enabled();
+        stats.gpuframes = m_lastResults[static_cast<size_t>(Scope::Frame)];
+        stats.gpuscenes = m_lastResults[static_cast<size_t>(Scope::Scene)];
+        stats.gpuuims = m_lastResults[static_cast<size_t>(Scope::Ui)];
         return stats;
     }
 
@@ -398,6 +409,7 @@ namespace Lumos
             ScopedTimer timer(stats.fencems);
             VkCheck(vkWaitForFences(m_device->device(), 1, frame.inflightfence.handlePtr(), VK_TRUE, UINT64_MAX));
         }
+        m_gputimer.collect(m_device->device(), m_frameindex, m_lastResults);
 
         VkResult result;
         {
@@ -606,6 +618,8 @@ namespace Lumos
 
     void Renderer::recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata, RenderStats& stats)
     {
+        m_gputimer.reset(cmdbuf, m_frameindex);
+        m_gputimer.begin(cmdbuf, m_frameindex, Scope::Frame);
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
                 VK_IMAGE_ASPECT_COLOR_BIT,
                 VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -618,6 +632,8 @@ namespace Lumos
                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT_KHR | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+
+        m_gputimer.begin(cmdbuf, m_frameindex, Scope::Scene);
         beginSwapchainRendering(cmdbuf);
 
         const uint32_t cubecount = static_cast<uint32_t>(renderdata.cubes.size());
@@ -660,6 +676,8 @@ namespace Lumos
             ++stats.drawcalls;
         }
         endSwapchainRendering(cmdbuf);
+        m_gputimer.end(cmdbuf, m_frameindex, Scope::Scene);
+        m_gputimer.begin(cmdbuf, m_frameindex, Scope::Ui);
         if (m_overlay) {
             transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
                     VK_IMAGE_ASPECT_COLOR_BIT,
@@ -685,11 +703,15 @@ namespace Lumos
             m_overlay->record(cmdbuf);
             vkCmdEndRendering(cmdbuf);
         }
+        m_gputimer.end(cmdbuf, m_frameindex, Scope::Ui);
+
         transitionImage(cmdbuf, m_swapchain->images()[m_imageindex],
                 VK_IMAGE_ASPECT_COLOR_BIT,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_NONE,
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_NONE);
+
+        m_gputimer.end(cmdbuf, m_frameindex, Scope::Frame);
     }
 
     void Renderer::prepareFrame(VkCommandBuffer cmdbuf, const RenderData& renderdata)

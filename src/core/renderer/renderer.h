@@ -12,6 +12,7 @@
 #include "image.h"
 #include "sampler.h"
 #include "renderstats.h"
+#include "gputimer.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -125,7 +126,9 @@ namespace Lumos
         bool m_initialized = false;
         bool m_framebufferresized = false;
         bool m_framestarted = false;
-        std::optional<bool> m_pendingvsync = false;
+        std::optional<bool> m_pendingvsync;
+        GpuTimer m_gputimer;
+        GpuTimer::Results m_lastResults{};
 
         uint32_t m_frameindex = 0;
         uint32_t m_imageindex = 0;

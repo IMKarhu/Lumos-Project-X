@@ -68,18 +68,18 @@ namespace Lumos
             const auto framestart = ScopedTimer::clock::now();
             m_sample = {};
             {
-                ScopedTimer timer(m_sample[CpuSlot::Events]);
+                ScopedTimer timer(m_sample[statSlot::Events]);
                 processEvents();
             }
             if (m_overlay) {
-                ScopedTimer timer(m_sample[CpuSlot::Overlay]);
+                ScopedTimer timer(m_sample[statSlot::Overlay]);
                 m_overlay->beginFrame();
                 m_input.setBlocked(m_overlay->wantskeyboard(), m_overlay->wantsMouse());
             }
 
             const double delta = deltatime();
             {
-                ScopedTimer timer(m_sample[CpuSlot::Update]);
+                ScopedTimer timer(m_sample[statSlot::Update]);
                 if (!m_paused) {
                     m_accumulator += delta * m_timescale;
                 } else if (m_steprequested) {
@@ -103,15 +103,15 @@ namespace Lumos
             }
 
             if (m_overlay) {
-                ScopedTimer timer(m_sample[CpuSlot::Overlay]);
+                ScopedTimer timer(m_sample[statSlot::Overlay]);
                 m_overlay->draw(app);
             }
             render(app.world());
 
             auto& sample = m_sample;
-            sample[CpuSlot::Frame] = std::chrono::duration<float, std::milli>(ScopedTimer::clock::now() - framestart).count();
-            sample[CpuSlot::Wait] = sample[CpuSlot::Fence] + sample[CpuSlot::Acquire] + sample[CpuSlot::Present];
-            sample[CpuSlot::Work] = sample[CpuSlot::Frame] - sample[CpuSlot::Wait];
+            sample[statSlot::Frame] = std::chrono::duration<float, std::milli>(ScopedTimer::clock::now() - framestart).count();
+            sample[statSlot::Wait] = sample[statSlot::Fence] + sample[statSlot::Acquire] + sample[statSlot::Present];
+            sample[statSlot::Work] = sample[statSlot::Frame] - sample[statSlot::Wait];
             m_framestats.push(sample);
         }
         waitIdle();
@@ -128,7 +128,7 @@ namespace Lumos
         }
         RenderData renderdata{};
         {
-            ScopedTimer timer(m_sample[CpuSlot::BuildRenderData]);
+            ScopedTimer timer(m_sample[statSlot::BuildRenderData]);
             for (auto ent : ecs.view<Camera>()) {
                 auto& cam = ecs.getComponent<Camera>(ent);
                 renderdata.cameradata.target = cam.target;
@@ -151,14 +151,18 @@ namespace Lumos
             renderdata.debuglines = m_debugdraw.takeVertices();
         }
         const RenderStats rendstats = m_renderer->render(renderdata);
-        m_sample[CpuSlot::Fence] = rendstats.fencems;
-        m_sample[CpuSlot::Acquire] = rendstats.acquirems;
-        m_sample[CpuSlot::Present] = rendstats.presentms;
-        m_sample[CpuSlot::Prepare] = rendstats.preparems;
-        m_sample[CpuSlot::Record] = rendstats.recordms;
-        m_sample[CpuSlot::Submit] = rendstats.submitms;
+        m_sample[statSlot::Fence] = rendstats.fencems;
+        m_sample[statSlot::Acquire] = rendstats.acquirems;
+        m_sample[statSlot::Present] = rendstats.presentms;
+        m_sample[statSlot::Prepare] = rendstats.preparems;
+        m_sample[statSlot::Record] = rendstats.recordms;
+        m_sample[statSlot::Submit] = rendstats.submitms;
+        m_sample[statSlot::GpuFrame] = rendstats.gpuframes;
+        m_sample[statSlot::GpuScene] = rendstats.gpuscenes;
+        m_sample[statSlot::GpuUi] = rendstats.gpuuims;
         m_sample.instances = rendstats.instances;
         m_sample.drawcalls = rendstats.drawcalls;
+        m_gputimingvalid = rendstats.gpuvalid;
     }
 
     void LumosEngine::setTimeScale(double scale)
@@ -249,6 +253,11 @@ namespace Lumos
     bool LumosEngine::vsync() const
     {
         return m_renderer->vsync();
+    }
+
+    bool LumosEngine::gputimingvalid() const
+    {
+        return m_gputimingvalid;
     }
 
     void LumosEngine::setTitle(const std::string& title)

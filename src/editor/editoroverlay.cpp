@@ -68,7 +68,7 @@ namespace Lumos::Editor
             if (m_showtoolbar) {
                 timingStats();
             }
-            ImGui::ShowDemoWindow();
+            // ImGui::ShowDemoWindow();
             // drawHierarchy(game.world());
             // ImGui::Begin("Inspector");
             // if (m_hasselection && game.world().contains(m_selected)) {
@@ -117,24 +117,38 @@ namespace Lumos::Editor
         }
 
         const FrameStats& stats = m_engine.frameStats();
-        const auto frame = stats.summary(CpuSlot::Frame);
-        const auto work = stats.summary(CpuSlot::Work);
+        const auto frame = stats.summary(statSlot::Frame);
+        const auto work = stats.summary(statSlot::Work);
         ImGui::Text("%.0f FPS | frame %.2f ms | work %.2f ms",
                 frame.avg > 0.0f ? 1000.0f /frame.avg : 0.0f, frame.avg, work.avg);
         ImGui::Text("Instances %u | draw calls %u", stats.last().instances, stats.last().drawcalls);
-        ImGui::PlotLines("##work", stats.history(CpuSlot::Work), stats.count(), stats.oldest(),
+        ImGui::PlotLines("##work", stats.history(statSlot::Work), stats.count(), stats.oldest(),
                 "CPU work ms", 0.0f, 20.0f, ImVec2(-1.0f, 60.0f));
-        if (ImGui::CollapsingHeader("CPU Slots")) {
-            if (ImGui::BeginTable("cpuslots", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        if (m_engine.gputimingvalid()) {
+            const auto gpu = stats.summary(statSlot::GpuFrame);
+            const auto scene = stats.summary(statSlot::GpuScene);
+            ImGui::Text("GPU %.2f ms (scene %.2f, UI %.2f) | p99 %.2f",
+                    gpu.avg, scene.avg, stats.summary(statSlot::GpuUi).avg, gpu.p99);
+            ImGui::PlotLines("##gpu", stats.history(statSlot::GpuFrame), stats.count(), stats.oldest(),
+                    "GPU frame ms", 0.0f, 20.0f, ImVec2(-1.0f, 60.0f));
+        } else {
+            ImGui::TextUnformatted("GPU n/a");
+        }
+        if (ImGui::CollapsingHeader("FrameStats")) {
+            if (ImGui::BeginTable("slots", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
                 ImGui::TableSetupColumn("slot");
-                ImGui::TableSetupColumn("avg");
-                ImGui::TableSetupColumn("p99");
-                ImGui::TableSetupColumn("max");
+                ImGui::TableSetupColumn("avg ms");
+                ImGui::TableSetupColumn("p99 ms");
+                ImGui::TableSetupColumn("max ms");
                 ImGui::TableHeadersRow();
                 for (size_t i = 0; i < CPUSLOTCOUNT; ++i) {
-                    const auto summary = stats.summary(static_cast<CpuSlot>(i));
+                    const auto summary = stats.summary(static_cast<statSlot>(i));
                     ImGui::TableNextRow();
-                    ImGui::TableNextColumn(); ImGui::TextUnformatted(CPUSLOTNAMES[i].data());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(slotName(static_cast<statSlot>(i)));
+                    if(ImGui::IsItemHovered()) {
+                        ImGui::SetTooltip("%s",slotDesc(static_cast<statSlot>(i)));
+                    }
                     ImGui::TableNextColumn(); ImGui::Text("%.3f", summary.avg);
                     ImGui::TableNextColumn(); ImGui::Text("%.3f", summary.p99);
                     ImGui::TableNextColumn(); ImGui::Text("%.3f", summary.max);
@@ -151,7 +165,7 @@ namespace Lumos::Editor
             return;
         }
         if (ImGui::BeginMenu("Tools")) {
-            ImGui::MenuItem("Toolbar", nullptr, &m_showtoolbar);
+            ImGui::MenuItem("Stats and Graphs", nullptr, &m_showtoolbar);
             ImGui::EndMenu();
         }
         const char* label = m_engine.paused() ? "Play" : "Pause";

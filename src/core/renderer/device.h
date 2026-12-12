@@ -44,6 +44,8 @@ namespace Lumos
         VkSurfaceKHR surface() const;
         VkQueue graphicsQueue() const;
         VkQueue presentQueue() const;
+        VkPhysicalDeviceProperties properties() const;
+        uint32_t timestampvalidbits() const;
         bool initialized() const;
 
         QueueFamilyIndices findQueueFamilies(VkPhysicalDevice pdevice);
@@ -72,6 +74,8 @@ namespace Lumos
         VkQueue m_graphicsqueue = VK_NULL_HANDLE;
         VkQueue m_presentqueue = VK_NULL_HANDLE;
         VkDebugUtilsMessengerEXT m_debugmessenger = VK_NULL_HANDLE;
+        VkPhysicalDeviceProperties m_properties{};
+        uint32_t m_timestampvalidbits = 0;
         bool checkDeviceExtensionSupport(VkPhysicalDevice pdevice);
         bool checkValidationSupport() const;
         void createDebugMessenger();

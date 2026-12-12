@@ -11,7 +11,11 @@ namespace Lumos
         float preparems = 0.0f; // prepare frame
         float recordms = 0.0f;  // recordcommandbuf
         float submitms = 0.0f;  // end cmdbuf + reset + que submit
+        float gpuframes = 0.0f;
+        float gpuscenes = 0.0f;
+        float gpuuims = 0.0f;
         uint32_t instances = 0;
         uint32_t drawcalls = 0;
+        bool gpuvalid = false; //is the timestaps supported?
     };
 } // namespace Lumos

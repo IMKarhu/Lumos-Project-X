@@ -7,21 +7,97 @@
 
 namespace Lumos
 {
-    enum class CpuSlot : uint8_t
+    enum class statSlot : uint8_t
     {
-        Frame, Work, Wait,
-        Events, Overlay, Update, BuildRenderData,
-        Prepare, Record, Submit,
+        Frame,
+        Wait,
         Fence, Acquire, Present,
+        Work,
+        Events, Overlay, Update, BuildRenderData, Prepare, Record, Submit,
+        GpuFrame, GpuScene, GpuUi,
         Count
     };
-    inline constexpr size_t CPUSLOTCOUNT = static_cast<size_t>(CpuSlot::Count);
-    inline constexpr std::array<std::string_view, CPUSLOTCOUNT> CPUSLOTNAMES {
-        "Frame", "Work", "Wait",
-        "Events", "Overlay", "Update", "Build RenderData",
-        "Prepare", "Record", "Submit",
-        "Fence", "Acquire", "Present"
-    };
+    inline constexpr size_t CPUSLOTCOUNT = static_cast<size_t>(statSlot::Count);
+
+    constexpr const char* slotName(statSlot slot) {
+        switch(slot)
+        {
+            case statSlot::Frame:
+                return "Frame";
+            case statSlot::Wait:
+                return "Wait";
+            case statSlot::Fence:
+                return "  Fence";
+            case statSlot::Acquire:
+                return "  Acquire";
+            case statSlot::Present:
+                return "  Present";
+            case statSlot::Work:
+                return "work";
+            case statSlot::Events:
+                return "  Events";
+            case statSlot::Overlay:
+                return "  Overlay";
+            case statSlot::Update:
+                return "  Update";
+            case statSlot::BuildRenderData:
+                return "  Build RenderData";
+            case statSlot::Prepare:
+                return "  Prepare";
+            case statSlot::Record:
+                return "  Record";
+            case statSlot::Submit:
+                return "  Submit";
+            case statSlot::GpuFrame:
+                return "GPU Frame";
+            case statSlot::GpuScene:
+                return "GPU Scene";
+            case statSlot::GpuUi:
+                return "GPU Ui";
+            case statSlot::Count: break;
+        }
+        return "?";
+    }
+
+    constexpr const char* slotDesc(statSlot slot) {
+        switch(slot)
+        {
+            case statSlot::Frame:
+                return "How long whole frame took clock::now() - framestart";
+            case statSlot::Wait:
+                return "How long in the frame was just waiting: fence + acquire + present";
+            case statSlot::Fence:
+                return "How long we wait for fence at the start of frame";
+            case statSlot::Acquire:
+                return "How long we acquireNextImage takes";
+            case statSlot::Present:
+                return "How long presenting takes. Also swapchain recreation is included";
+            case statSlot::Work:
+                return "How long in the frame CPU was actually doing stuff";
+            case statSlot::Events:
+                return "Engine events: Lumos::processEvents()";
+            case statSlot::Overlay:
+                return "Editor Overlay draw()";
+            case statSlot::Update:
+                return "Application FixedUpdate and every frame Update";
+            case statSlot::BuildRenderData:
+                return "How long LumosEngine::render() takes to build renderdata that is passed to renderer";
+            case statSlot::Prepare:
+                return "How long Renderer::prepareFrame() takes";
+            case statSlot::Record:
+                return "How long Renderer::recordCommands() take";
+            case statSlot::Submit:
+                return "How long ending cmdbuf, resetting fence, and submitting takes";
+            case statSlot::GpuFrame:
+                return "How long whole frame takes on for GPU to compute";
+            case statSlot::GpuScene:
+                return "How long Scene drawing Take for the GPU";
+            case statSlot::GpuUi:
+                return "How long Ui takes to draw for the GPU";
+            case statSlot::Count: break;
+        }
+        return "?";
+    }
 
     struct FrameSample
     {
@@ -29,8 +105,8 @@ namespace Lumos
         uint32_t instances = 0;
         uint32_t drawcalls = 0;
 
-        float& operator[](CpuSlot slot) { return ms[static_cast<size_t>(slot)]; }
-        float operator[](CpuSlot slot) const { return ms[static_cast<size_t>(slot)]; }
+        float& operator[](statSlot slot) { return ms[static_cast<size_t>(slot)]; }
+        float operator[](statSlot slot) const { return ms[static_cast<size_t>(slot)]; }
     };
 
 
@@ -56,7 +132,7 @@ namespace Lumos
             m_count = std::min(m_count + 1, HISTORY);
         }
 
-        Summary summary(CpuSlot slot) const
+        Summary summary(statSlot slot) const
         {
             //return empty for the first frame
             //otherwise there would be division by 0
@@ -81,7 +157,7 @@ namespace Lumos
             return { sum / static_cast<float>(m_count), *p99it, max};
         }
 
-        const float* history(CpuSlot slot) const
+        const float* history(statSlot slot) const
         {
             return m_history[static_cast<size_t>(slot)].data();
         }
