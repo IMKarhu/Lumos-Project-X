@@ -3,9 +3,12 @@
 
 #include <optional>
 #include <vector>
+#include <expected>
 #include <glm/glm.hpp>
 
 #include "rendererconfig.h"
+#include "devicememory.h"
+#include "memorystats.h"
 namespace Lumos
 {
 
@@ -57,7 +60,10 @@ namespace Lumos
                                      VkFormatFeatureFlags flags);
         VkFormat depthformat();
         bool stenchilComponent(VkFormat format);
+        const DeviceMemoryStats& memoryStats() const;
+        std::expected<DeviceMemory, VkResult> allocateMemory(VkDeviceSize size, uint32_t memorytype);
     private:
+        friend class DeviceMemory;
         Window& m_window;
         bool createInstance();
         bool createSurface();
@@ -66,6 +72,7 @@ namespace Lumos
         bool deviceSuitable(VkPhysicalDevice pdevice);
 
         RendererConfig m_config;
+        DeviceMemoryStats m_memstats;
         bool m_initialized = false;
         VkInstance m_instance = VK_NULL_HANDLE;
         VkSurfaceKHR m_surface = VK_NULL_HANDLE;
@@ -76,6 +83,8 @@ namespace Lumos
         VkDebugUtilsMessengerEXT m_debugmessenger = VK_NULL_HANDLE;
         VkPhysicalDeviceProperties m_properties{};
         uint32_t m_timestampvalidbits = 0;
+        void freeMemory(VkDeviceMemory memory, VkDeviceSize size, uint32_t memorytype);
+        void initMemoryStats();
         bool checkDeviceExtensionSupport(VkPhysicalDevice pdevice);
         bool checkValidationSupport() const;
         void createDebugMessenger();

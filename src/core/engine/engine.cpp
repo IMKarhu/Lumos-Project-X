@@ -47,6 +47,8 @@ namespace Lumos
             m_resourcemanager = std::make_unique<ResourceManager>(*m_renderer);
             auto checkboard = m_resourcemanager->load<Lumos::Texture>("default_checkerboard",
                     std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"defaultcheckerboard.ktx2");
+            // auto test = m_resourcemanager->load<Lumos::Texture>("testres",
+            //         std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"testsprite.ktx2");
 
             m_initialized = true;
         }
@@ -258,6 +260,11 @@ namespace Lumos
     bool LumosEngine::gputimingvalid() const
     {
         return m_gputimingvalid;
+    }
+    
+    const DeviceMemoryStats& LumosEngine::memoryStats() const
+    {
+        return m_renderer->memoryStats();
     }
 
     void LumosEngine::setTitle(const std::string& title)

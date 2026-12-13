@@ -4,7 +4,7 @@
 
 namespace Lumos
 {
-    Image::Image(UniqueDeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description)
+    Image::Image(DeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description)
         : m_memory(std::move(memory))
         , m_image(std::move(image))
         , m_imageview(std::move(view))
@@ -36,12 +36,7 @@ namespace Lumos
         if (!memtype) {
             return std::unexpected(VK_ERROR_FEATURE_NOT_PRESENT);
         }
-        VkMemoryAllocateInfo allocinfo {
-            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-            .allocationSize = memrequirements.size,
-            .memoryTypeIndex = memtype.value()
-        };
-        auto memory = createUnique<vkFreeMemory>(device.device(), vkAllocateMemory, allocinfo);
+        auto memory = device.allocateMemory(memrequirements.size, *memtype);
         if (!memory) {
             return std::unexpected(memory.error());
         }

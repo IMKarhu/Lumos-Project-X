@@ -156,6 +156,41 @@ namespace Lumos::Editor
                 ImGui::EndTable();
             }
         }
+        const DeviceMemoryStats& mem = m_engine.memoryStats();
+        ImGui::Text("Device Memory: %u allocations (peak %u, limit %u) | %.1f MB",
+                mem.totalcount, mem.peaktotalcount, mem.maxallocations,
+                static_cast<double>(mem.totalbytes) / (1024.0 * 1024.0));
+        if (ImGui::CollapsingHeader("Memory types")) {
+            if (ImGui::BeginTable("memtypes", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+                ImGui::TableSetupColumn("type");
+                ImGui::TableSetupColumn("heap");
+                ImGui::TableSetupColumn("flags");
+                ImGui::TableSetupColumn("count");
+                ImGui::TableSetupColumn("MB");
+                ImGui::TableSetupColumn("peak");
+                ImGui::TableHeadersRow();
+                for (uint32_t i = 0; i < mem.typecount; ++i) {
+                    const auto& t = mem.types[i];
+                    if (t.peakcount == 0) {
+                        continue;
+                    }
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%u", i);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%u", t.heap);
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(memoryFlagsString(t.flags).c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%u", t.count);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.2f", static_cast<double>(t.bytes) / (1024.0 * 1024.0));
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%u", t.peakcount);
+                }
+                ImGui::EndTable();
+            }
+        }
         ImGui::End();
     }
     

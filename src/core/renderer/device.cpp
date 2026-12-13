@@ -122,6 +122,10 @@ namespace Lumos
     {
         std::println("device destructor called");
         destroyDebugUtilsMessenger(m_instance, m_debugmessenger, nullptr);
+        if (m_memstats.totalcount != 0) {
+            ConsoleLogger logger;
+            LS_LOG_FATAL(logger, std::format("{} device memoryallocations still alive at shgutdown", m_memstats.totalcount));
+        }
         vkDestroyDevice(m_device, nullptr);
         vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
         vkDestroyInstance(m_instance, nullptr);
@@ -346,6 +350,7 @@ namespace Lumos
         std::vector<VkQueueFamilyProperties> families(familycount);
         vkGetPhysicalDeviceQueueFamilyProperties(m_physicaldevice, &familycount, families.data());
         m_timestampvalidbits = families[indices.graphicsFamily.value()].timestampValidBits;
+        initMemoryStats();
 
         VkPhysicalDeviceVulkan11Features features11 {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
@@ -493,5 +498,72 @@ namespace Lumos
     {
         return format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_D24_UNORM_S8_UINT;
     }
+
+    const DeviceMemoryStats& Device::memoryStats() const
+    {
+        return m_memstats;
+    }
+
+    std::expected<DeviceMemory, VkResult> Device::allocateMemory(VkDeviceSize size, uint32_t memorytype)
+    {
+        const VkMemoryAllocateInfo info {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = size,
+            .memoryTypeIndex = memorytype
+        };
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        if (const VkResult result = vkAllocateMemory(m_device, &info, nullptr, &memory);
+                result != VK_SUCCESS) {
+            return std::unexpected(result);
+        }
+        auto& type = m_memstats.types[memorytype];
+        ++type.count;
+        type.bytes += size;
+        type.peakcount = std::max(type.peakcount, type.count);
+        type.peakbytes = std::max(type.peakbytes, type.bytes);
+        ++m_memstats.totalcount;
+        m_memstats.totalbytes += size;
+        m_memstats.peaktotalcount = std::max(m_memstats.peaktotalcount, m_memstats.totalcount);
+
+        return DeviceMemory(this, memory, size, memorytype);
+    }
+
+    void Device::freeMemory(VkDeviceMemory memory, VkDeviceSize size, uint32_t memorytype)
+    {
+        vkFreeMemory(m_device, memory, nullptr);
+        auto& type = m_memstats.types[memorytype];
+        --type.count;
+        type.bytes -= size;
+        --m_memstats.totalcount;
+        m_memstats.totalbytes -= size;
+    }
+
+    void Device::initMemoryStats()
+    {
+        VkPhysicalDeviceMemoryProperties props{};
+        vkGetPhysicalDeviceMemoryProperties(m_physicaldevice, &props);
+
+        m_memstats.typecount = props.memoryTypeCount;
+        m_memstats.maxallocations = m_properties.limits.maxMemoryAllocationCount;
+        for (uint32_t i = 0; i < props.memoryTypeCount; ++i) {
+            m_memstats.types[i].flags = props.memoryTypes[i].propertyFlags;
+            m_memstats.types[i].heap = props.memoryTypes[i].heapIndex;
+        }
+        ConsoleLogger logger;
+        LS_LOG_INFO(logger, std::format("maxMemAllocCount: {}, buffImageGranularity: {}, nonCoherentAtomSize: {}",
+                    m_properties.limits.maxMemoryAllocationCount,
+                    m_properties.limits.bufferImageGranularity,
+                    m_properties.limits.nonCoherentAtomSize));
+        for (uint32_t h = 0; h < props.memoryHeapCount; ++h) {
+            const auto& heap = props.memoryHeaps[h];
+            LS_LOG_INFO(logger, std::format("heap: {}: {} MB{}", h, heap.size >> 20,
+                        (heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) ? " (device local)" : ""));
+        }
+        for (uint32_t i = 0; i < props.memoryTypeCount; ++i) {
+            LS_LOG_INFO(logger, std::format("type: {}: heap: {}, {}", i, props.memoryTypes[i].heapIndex,
+                        memoryFlagsString(props.memoryTypes[i].propertyFlags)));
+        }
+    }
+
 
 } //namespace Lumos

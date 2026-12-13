@@ -3,6 +3,7 @@
 #include <vulkan/vulkan.h>
 
 #include "vkunique.h"
+#include "devicememory.h"
 
 namespace Lumos
 {
@@ -43,9 +44,9 @@ namespace Lumos
                 uint32_t baselayer, uint32_t layercount, VkImageViewType type) const;
 
     private:
-        Image(UniqueDeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description);
+        Image(DeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description);
 
-        UniqueDeviceMemory m_memory;
+        DeviceMemory m_memory;
         UniqueImage m_image;
         UniqueImageView m_imageview;
         ImageDescription m_description;

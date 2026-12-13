@@ -205,6 +205,11 @@ namespace Lumos
         return m_config.vsync;
     }
 
+    const DeviceMemoryStats& Renderer::memoryStats() const
+    {
+        return m_device->memoryStats();
+    }
+
     std::expected<Image, VkResult> Renderer::createImage(const ImageDescription& desc)
     {
         auto image = Image::create(*m_device, desc);

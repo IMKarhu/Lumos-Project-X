@@ -13,6 +13,7 @@
 #include "sampler.h"
 #include "renderstats.h"
 #include "gputimer.h"
+#include "memorystats.h"
 #include <vulkan/vulkan.h>
 
 namespace Lumos
@@ -63,6 +64,7 @@ namespace Lumos
         void setOverlay(Overlay* overlay);
         void setvSync(bool enabled);
         bool vsync() const;
+        const DeviceMemoryStats& memoryStats() const;
 
         std::expected<Image, VkResult> createImage(const ImageDescription& desc);
         std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);

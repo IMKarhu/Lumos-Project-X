@@ -7,6 +7,7 @@
 #include <vulkan/vulkan.h>
 
 #include "vkunique.h"
+#include "devicememory.h"
 
 namespace Lumos
 {
@@ -43,12 +44,12 @@ namespace Lumos
 
 
     private:
-        Buffer(UniqueDeviceMemory memory,
+        Buffer(DeviceMemory memory,
                UniqueBuffer buffer,
                VkDeviceSize buffersize,
                void* mappeddata);
 
-        UniqueDeviceMemory m_buffermemory;
+        DeviceMemory m_buffermemory;
         UniqueBuffer m_buffer;
         VkDeviceSize m_size = 0;
         void* m_mappeddata = nullptr;

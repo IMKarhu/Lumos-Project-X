@@ -25,6 +25,9 @@ target_sources(lumos_core
         renderstats.h
         gputimer.h
         gputimer.cpp
+        devicememory.h
+        devicememory.cpp
+        memorystats.h
 )
 
 

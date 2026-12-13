@@ -5,7 +5,7 @@
 
 namespace Lumos
 {
-    Buffer::Buffer(UniqueDeviceMemory memory, UniqueBuffer buffer, VkDeviceSize buffersize, void* mappeddata)
+    Buffer::Buffer(DeviceMemory memory, UniqueBuffer buffer, VkDeviceSize buffersize, void* mappeddata)
         : m_buffermemory{std::move(memory)}
         , m_buffer{std::move(buffer)}
         , m_size(buffersize)
@@ -47,18 +47,12 @@ namespace Lumos
         if (!memtype) {
             return std::unexpected(VK_ERROR_FEATURE_NOT_PRESENT);
         }
-        VkMemoryAllocateInfo allocinfo{
-            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-            .allocationSize = memrequirements.size,
-            .memoryTypeIndex = memtype.value()
-        };
-
-        auto buffermemory = createUnique<vkFreeMemory>(device.device(), vkAllocateMemory, allocinfo);
+        auto buffermemory = device.allocateMemory(memrequirements.size, *memtype);
         if (!buffermemory) {
             return std::unexpected(buffermemory.error());
         }
 
-        VkResult resultbind = vkBindBufferMemory(device.device(), buf.value().handle(), buffermemory.value().handle(), 0);
+        VkResult resultbind = vkBindBufferMemory(device.device(), buf->handle(), buffermemory->handle(), 0);
         if (resultbind != VK_SUCCESS) {
             return std::unexpected(resultbind);
         }

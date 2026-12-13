@@ -43,6 +43,7 @@ namespace Lumos
         void setVsync(bool enabled);
         bool vsync() const;
         bool gputimingvalid() const;
+        const DeviceMemoryStats& memoryStats() const;
 
         void setTitle(const std::string& title);
         void waitIdle();
