@@ -1,7 +1,9 @@
 #pragma once
+#include <vector>
 #include "engine/engine.h"
 #include "engine/iapplication.h"
 #include "engine/overlay.h"
+#include "editorbenchmark.h"
 
 namespace Lumos::Editor
 {
@@ -22,9 +24,15 @@ namespace Lumos::Editor
             Entity m_selected = 0;
             bool m_hasselection = false;
             bool m_showtoolbar = false;
+            bool m_showbenchmark = false;
+            std::vector<Entity> m_stressentities;
+            Benchmark m_benchmark;
 
             void timingStats();
             void drawHierarchy(Ecs& ecs);
             void drawMenuBar();
+            void benchmark(IApplication& app);
+            void spawnStressEntities(Ecs& ecs, uint32_t target);
+            void clearStressEntities(Ecs& ecs);
     };
 }

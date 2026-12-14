@@ -7,6 +7,8 @@ target_sources(lumos_editor
     PRIVATE
         editoroverlay.h
         editoroverlay.cpp
+        editorbenchmark.h
+        editorbenchmark.cpp
 )
 
 target_include_directories(lumos_editor

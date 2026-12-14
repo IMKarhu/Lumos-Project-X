@@ -68,6 +68,9 @@ namespace Lumos::Editor
             if (m_showtoolbar) {
                 timingStats();
             }
+            if (m_showbenchmark) {
+                benchmark(app);
+            }
             // ImGui::ShowDemoWindow();
             // drawHierarchy(game.world());
             // ImGui::Begin("Inspector");
@@ -201,6 +204,7 @@ namespace Lumos::Editor
         }
         if (ImGui::BeginMenu("Tools")) {
             ImGui::MenuItem("Stats and Graphs", nullptr, &m_showtoolbar);
+            ImGui::MenuItem("Benchmark", nullptr, &m_showbenchmark);
             ImGui::EndMenu();
         }
         const char* label = m_engine.paused() ? "Play" : "Pause";
@@ -211,5 +215,69 @@ namespace Lumos::Editor
             m_engine.setPaused(!m_engine.paused());
         }
         ImGui::EndMainMenuBar();
+    }
+
+    void EditorOverlay::benchmark(IApplication& app)
+    {
+        ImGui::Begin("Benchmark");
+        if (ImGui::Button("Fill to almost max instances")) {
+            spawnStressEntities(app.world(), 9000);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Clear stress entities")) {
+            clearStressEntities(app.world());
+        }
+
+        if (m_benchmark.state() == Benchmark::State::Idle | m_benchmark.state() == Benchmark::State::Done) {
+            if (ImGui::Button("Run baseline")) {
+                m_engine.setVsync(false);
+                m_benchmark.start();
+            }
+        } else {
+            ImGui::Text("%s %u", m_benchmark.state() == Benchmark::State::Warmup ? "Warmup" : "Capturing", m_benchmark.progress());
+        }
+        m_benchmark.push(m_engine.frameStats().last(), m_engine.gputimingvalid());
+
+        if (m_benchmark.state() == Benchmark::State::Done) {
+            const std::string row = m_benchmark.resulRow(m_engine.memoryStats().totalcount);
+            ImGui::TextUnformatted(row.c_str());
+            if (ImGui::Button("Copy results")) {
+                ImGui::SetClipboardText(row.c_str());
+            }
+        }
+        ImGui::End();
+    }
+
+    void EditorOverlay::spawnStressEntities(Ecs& ecs, uint32_t target)
+    {
+        const uint32_t current = m_engine.frameStats().last().instances;
+        if (current >= target) {
+            return;
+        }
+        const uint32_t count = target - current;
+        const uint32_t side = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<float>(count))));
+        constexpr float spacing = 0.4f;
+        const float half = 0.5f * spacing * static_cast<float>(side - 1);
+
+        for (uint32_t i = 0; i < count; ++i) {
+            const float x = static_cast<float>(i % side) * spacing - half;
+            const float z = static_cast<float>(i / side) * spacing - half;
+            auto ent = ecs.createEntity("stress cube");
+            Transform t;
+            t.position = {x, 3.0f, z};
+            t.scale = {0.3f, 0.3f, 0.3f};
+            ecs.addComponent(ent, t);
+            ecs.addComponent(ent, CubeMesh{{0.3f, 0.6f, 0.9f, 1.0f}});
+            m_stressentities.push_back(ent);
+        }
+    }
+
+    void EditorOverlay::clearStressEntities(Ecs& ecs)
+    {
+        for (auto ent : m_stressentities) {
+            ecs.queueDestroy(ent);
+        }
+        ecs.flushDestroyed();
+        m_stressentities.clear();
     }
 }
