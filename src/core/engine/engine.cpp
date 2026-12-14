@@ -14,7 +14,7 @@ namespace Lumos
 {
     LumosEngine::LumosEngine() {}
 
-    bool LumosEngine::initEngine(int width, int height, const std::string& name)
+    bool LumosEngine::initEngine(int width, int height, const std::string& name, bool validation)
     {
         if (!m_initialized) {
             m_window = std::make_unique<Window>();
@@ -35,7 +35,7 @@ namespace Lumos
 
             RendererConfig config = {
                 .framesinflight = 2,
-                .validationlayers = true,
+                .validationlayers = validation,
                 .vsync = true
             };
             m_renderer = std::make_unique<Renderer>(*m_window, config);
@@ -131,8 +131,7 @@ namespace Lumos
         RenderData renderdata{};
         {
             ScopedTimer timer(m_sample[statSlot::BuildRenderData]);
-            for (auto ent : ecs.view<Camera>()) {
-                auto& cam = ecs.getComponent<Camera>(ent);
+            for (auto [ent, cam] : ecs.each<Camera>()) {
                 renderdata.cameradata.target = cam.target;
                 renderdata.cameradata.distance = cam.distance;
                 renderdata.cameradata.pitch = cam.pitch;
@@ -140,15 +139,15 @@ namespace Lumos
                 renderdata.cameradata.fov = cam.fov;
                 renderdata.cameradata.znear = cam.znear;
                 renderdata.cameradata.zfar = cam.zfar;
+
             }
-            for (auto ent : ecs.view<CubeMesh, Transform>()) {
-                const auto& cube = ecs.getComponent<CubeMesh>(ent);
-                const auto& transform = ecs.getComponent<Transform>(ent);
+            for (auto [ent, cubemesh, transform] : ecs.each<CubeMesh, Transform>()) {
                 renderdata.cubes.push_back({
                         .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
-                        .color = cube.color,
-                        .emissive = cube.emissive
+                        .color = cubemesh.color,
+                        .emissive = cubemesh.emissive
                         });
+
             }
             renderdata.debuglines = m_debugdraw.takeVertices();
         }

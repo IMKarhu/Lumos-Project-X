@@ -19,7 +19,7 @@ namespace Lumos
     {
     public:
         LumosEngine();
-        [[nodiscard]] bool initEngine(int width, int height, const std::string& name);
+        [[nodiscard]] bool initEngine(int width, int height, const std::string& name, bool validation);
         void run(IApplication& app);
         void update(double dt);
         void render(Ecs& ecs);

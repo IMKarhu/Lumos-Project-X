@@ -8,4 +8,5 @@ target_sources(lumos_core
         overlay.h
         scopedtimer.h
         framestats.h
+        framestats.cpp
 )
