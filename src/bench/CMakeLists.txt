@@ -10,3 +10,10 @@ foreach(BENCH_TARGET ecs_bench ecs_tests ecs_memory)
 endforeach()
 
 add_test(NAME ecs_tests COMMAND ecs_tests)
+
+# Allocator tests. arena.cpp is compiled in directly so the test needs neither lumos_core nor Vulkan;
+# once the memory code is its own lumos_memory library, link that instead.
+add_executable(memory_tests memory_tests.cpp ${CMAKE_SOURCE_DIR}/src/core/memory/arena.cpp)
+target_include_directories(memory_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/core)
+target_compile_features(memory_tests PRIVATE cxx_std_23)
+add_test(NAME memory_tests COMMAND memory_tests)
