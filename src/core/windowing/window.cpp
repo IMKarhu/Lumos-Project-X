@@ -9,7 +9,7 @@ namespace Lumos
         glfwTerminate();
     };
 
-    bool Window::initWindow(int width, int height, const std::string& title)
+    bool Window::initWindow(i32 width, i32 height, const std::string& title)
     {
         bool result;
         if(!glfwInit()) {
@@ -51,7 +51,7 @@ namespace Lumos
 
     std::vector<const char*> Window::instanceExtensions()
     {
-        uint32_t count = 0;
+        u32 count = 0;
         const char** glfwextensions;
         glfwextensions = glfwGetRequiredInstanceExtensions(&count);
         std::vector<const char*> extensions(glfwextensions, glfwextensions + count);
@@ -88,17 +88,17 @@ namespace Lumos
         glfwSetWindowShouldClose(m_window, close);
     }
 
-    void Window::windowDimensions(int& width, int& height)
+    void Window::windowDimensions(i32& width, i32& height)
     {
         glfwGetFramebufferSize(m_window, &width, &height);
     }
 
-    void Window::setResizeCallback(std::function<void(int, int)> callback)
+    void Window::setResizeCallback(std::function<void(i32, i32)> callback)
     {
         m_resizecallback = std::move(callback);
     }
 
-    void Window::windowSize(int& width, int& height) const
+    void Window::windowSize(i32& width, i32& height) const
     {
         glfwGetWindowSize(m_window, &width, &height);
     }
@@ -110,7 +110,7 @@ namespace Lumos
 
 
     /*********PRIVATE********/
-    void Window::windowResizeCallback(GLFWwindow *window, int width, int height)
+    void Window::windowResizeCallback(GLFWwindow *window, i32 width, i32 height)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
         w->m_width = width;
@@ -121,7 +121,7 @@ namespace Lumos
         }
     }
 
-    void Window::keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods)
+    void Window::keyCallback(GLFWwindow *window, i32 key, i32 scancode, i32 action, i32 mods)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
         if (!w->m_eventbus) {
@@ -135,7 +135,7 @@ namespace Lumos
         w->m_eventbus->publish(event);
     }
 
-    void Window::cursorCallback(GLFWwindow* window, double xpos, double ypos)
+    void Window::cursorCallback(GLFWwindow* window, f64 xpos, f64 ypos)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
         if (w->m_firstcursor) {
@@ -158,7 +158,7 @@ namespace Lumos
         w->m_lastcursory = ypos;
     }
 
-    void Window::mouseClickCallback(GLFWwindow* window, int button, int action, int mods)
+    void Window::mouseClickCallback(GLFWwindow* window, i32 button, i32 action, i32 mods)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
         if (!w->m_eventbus) {
@@ -171,7 +171,7 @@ namespace Lumos
         w->m_eventbus->publish(event);
     }
 
-    void Window::scrollcallback(GLFWwindow* window, double xoffset, double yoffset)
+    void Window::scrollcallback(GLFWwindow* window, f64 xoffset, f64 yoffset)
     {
         auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
         if (!w->m_eventbus) {
