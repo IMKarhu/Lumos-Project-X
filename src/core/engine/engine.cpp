@@ -1,6 +1,5 @@
 #include "engine.h"
 
-#include <print>
 #include <stdexcept>
 #include <algorithm>
 #include <filesystem>
@@ -16,7 +15,7 @@ namespace Lumos
 {
     LumosEngine::LumosEngine() {}
 
-    bool LumosEngine::initEngine(int width, int height, const std::string& name, bool validation)
+    bool LumosEngine::initEngine(i32 width, i32 height, const std::string& name, bool validation)
     {
         if (!m_initialized) {
             m_window = std::make_unique<Window>();
@@ -27,7 +26,7 @@ namespace Lumos
                 return m_initialized;
             } else {
                 m_window->setWindowTitle(name);
-                m_window->setResizeCallback([this](int width, int height) {
+                m_window->setResizeCallback([this](i32 width, i32 height) {
                         resize(width, height);
                 });
                 m_window->setEventBus(&m_eventbus);
@@ -66,7 +65,7 @@ namespace Lumos
             throw std::runtime_error("Engine not initialized");
         }
         m_running = true;
-        constexpr int maxsteps = 5;
+        constexpr i32 maxsteps = 5;
 
         while (m_running)
         {
@@ -84,7 +83,7 @@ namespace Lumos
                 m_input.setBlocked(m_overlay->wantskeyboard(), m_overlay->wantsMouse());
             }
 
-            const double delta = deltatime();
+            const f64 delta = deltatime();
             {
                 ScopedTimer timer(m_sample[statSlot::Update]);
                 if (!m_paused) {
@@ -97,7 +96,7 @@ namespace Lumos
                 while (m_accumulator >= m_fixeddelta && steps < maxsteps)
                 {
                     m_input.beginFixedStep();
-                    app.fixedUpdate(static_cast<float>(m_fixeddelta));
+                    app.fixedUpdate(static_cast<f32>(m_fixeddelta));
                     m_input.endFixedStep();
                     m_accumulator -= m_fixeddelta;
                     ++steps;
@@ -106,7 +105,7 @@ namespace Lumos
                     m_accumulator = 0.0;
                 }
 
-                app.update(static_cast<float>(delta), static_cast<float>(m_accumulator / m_fixeddelta));
+                app.update(static_cast<f32>(delta), static_cast<f32>(m_accumulator / m_fixeddelta));
             }
 
             if (m_overlay) {
@@ -125,7 +124,7 @@ namespace Lumos
         waitIdle();
     }
 
-    void LumosEngine::update(double dt)
+    void LumosEngine::update(f64 dt)
     {
     }
 
@@ -180,12 +179,12 @@ namespace Lumos
         m_gputimingvalid = rendstats.gpuvalid;
     }
 
-    void LumosEngine::setTimeScale(double scale)
+    void LumosEngine::setTimeScale(f64 scale)
     {
         m_timescale = scale;
     }
 
-    void LumosEngine::setFixedRate(double hz)
+    void LumosEngine::setFixedRate(f64 hz)
     {
         m_fixeddelta = 1.0 / hz;
     }
@@ -301,7 +300,7 @@ namespace Lumos
     }
 
     /********PRIVATE********/
-    double LumosEngine::deltatime()
+    f64 LumosEngine::deltatime()
     {
         const auto cur = std::chrono::steady_clock::now();
         if (m_firstframe) {
@@ -309,13 +308,13 @@ namespace Lumos
             m_firstframe = false;
             return 0.0;
         }
-        const std::chrono::duration<double> delta  = cur - m_lastframe;
+        const std::chrono::duration<f64> delta  = cur - m_lastframe;
         m_lastframe = cur;
-        constexpr double maxdelta = 0.1;
+        constexpr f64 maxdelta = 0.1;
         return std::min(delta.count(), maxdelta);
     }
 
-    void LumosEngine::resize(int width, int height)
+    void LumosEngine::resize(i32 width, i32 height)
     {
         m_renderer->windowResized(true);
     }

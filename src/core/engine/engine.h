@@ -1,6 +1,7 @@
 #pragma once
 #include "memory/arena.h"
 #include "memory/arenaresource.h"
+#include "types.h"
 #include "resources/resourcemanager.h"
 #include "windowing/window.h"
 #include "windowing/events.h"
@@ -21,12 +22,12 @@ namespace Lumos
     {
     public:
         LumosEngine();
-        [[nodiscard]] bool initEngine(int width, int height, const std::string& name, bool validation);
+        [[nodiscard]] bool initEngine(i32 width, i32 height, const std::string& name, bool validation);
         void run(IApplication& app);
-        void update(double dt);
+        void update(f64 dt);
         void render(Ecs& ecs);
-        void setTimeScale(double scale);
-        void setFixedRate(double hz);
+        void setTimeScale(f64 scale);
+        void setFixedRate(f64 hz);
         void setOverlay(Overlay* overlay);
         VulkanCtx vulkanCtx() const;
         void setPaused(bool paused);
@@ -58,9 +59,9 @@ namespace Lumos
         bool m_running = true;
         std::chrono::steady_clock::time_point m_lastframe;
         bool m_firstframe = true;
-        double m_fixeddelta = 1 / 60.0;
-        double m_accumulator = 0.0;
-        double m_timescale = 1.0;
+        f64 m_fixeddelta = 1 / 60.0;
+        f64 m_accumulator = 0.0;
+        f64 m_timescale = 1.0;
         bool m_paused = false;
         bool m_steprequested = false;
         bool m_gputimingvalid = false;
@@ -77,6 +78,6 @@ namespace Lumos
         DebugDraw m_debugdraw;
         Overlay* m_overlay = nullptr;
 
-        void resize(int width, int height);
+        void resize(i32 width, i32 height);
     };
 } //namespace Lumos
