@@ -73,12 +73,6 @@ namespace Lumos::Editor
                 benchmark(app);
             }
             // ImGui::ShowDemoWindow();
-            // drawHierarchy(game.world());
-            // ImGui::Begin("Inspector");
-            // if (m_hasselection && game.world().contains(m_selected)) {
-            //     m_inspector.draw(game.world(), m_selected);
-            // }
-            // ImGui::End();
         }
         ImGui::Render();
     }
