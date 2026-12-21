@@ -4,28 +4,49 @@
 
 namespace Lumos
 {
+    namespace
+    {
+        template<size_t N>
+        bool inrange(int code) {
+            return code >= 0 && code < static_cast<int>(N);
+        }
+        template<size_t N>
+        void setbit(std::bitset<N>& bits, int code, bool value = true) {
+            if (inrange<N>(code)) {
+                bits.set(static_cast<size_t>(code), value);
+            }
+        }
+        template<size_t N>
+        bool testbit(const std::bitset<N>& bits, int code) {
+            return inrange<N>(code) && bits.test(static_cast<size_t>(code));
+        }
+        static_assert(GLFW_KEY_LAST < Input::KEYCOUNT);
+        static_assert(GLFW_MOUSE_BUTTON_LAST < Input::BUTTONCOUNT);
+
+    }
+
     void Input::attach(EventBus& eventbus)
     {
         eventbus.subscribe<KeyPressEvent>([this](const KeyPressEvent& e) {
             if (e.action == GLFW_PRESS) {
-                m_keysdown.insert(e.key);
-                m_keyspressed.insert(e.key);
-                m_fixedkeyspressed.insert(e.key);
+                setbit(m_keysdown, e.key);
+                setbit(m_keyspressed, e.key);
+                setbit(m_fixedkeyspressed, e.key);
             } else if (e.action == GLFW_RELEASE) {
-                m_keysdown.erase(e.key);
-                m_keysreleased.insert(e.key);
-                m_fixedkeysreleased.insert(e.key);
+                setbit(m_keysdown, e.key, false);
+                setbit(m_keysreleased, e.key);
+                setbit(m_fixedkeysreleased, e.key);
             }
         });
         eventbus.subscribe<MouseClickEvent>([this](const MouseClickEvent& e) {
             if (e.action == GLFW_PRESS) {
-                m_buttonsdown.insert(e.button);
-                m_buttonspressed.insert(e.button);
-                m_fixedbuttonspressed.insert(e.button);
+                setbit(m_buttonsdown, e.button);
+                setbit(m_buttonspressed, e.button);
+                setbit(m_fixedbuttonspressed, e.button);
             } else if (e.action == GLFW_RELEASE) {
-                m_buttonsdown.erase(e.button);
-                m_buttonsreleased.insert(e.button);
-                m_fixedbuttonsreleased.insert(e.button);
+                setbit(m_buttonsdown, e.button, false);
+                setbit(m_buttonsreleased, e.button);
+                setbit(m_fixedbuttonsreleased, e.button);
             }
         });
         eventbus.subscribe<CursorMoveRawEvent>([this](const CursorMoveRawEvent& e) {
@@ -36,13 +57,12 @@ namespace Lumos
         });
     }
 
-    // call before polling events
     void Input::newFrame()
     {
-        m_keyspressed.clear();
-        m_keysreleased.clear();
-        m_buttonspressed.clear();
-        m_buttonsreleased.clear();
+        m_keyspressed.reset();
+        m_keysreleased.reset();
+        m_buttonspressed.reset();
+        m_buttonsreleased.reset();
         m_scroll = 0.0f;
     }
 
@@ -54,10 +74,10 @@ namespace Lumos
     void Input::endFixedStep()
     {
         m_fixedStep = false;
-        m_fixedkeyspressed.clear();
-        m_fixedkeysreleased.clear();
-        m_fixedbuttonspressed.clear();
-        m_fixedbuttonsreleased.clear();
+        m_fixedkeyspressed.reset();
+        m_fixedkeysreleased.reset();
+        m_fixedbuttonspressed.reset();
+        m_fixedbuttonsreleased.reset();
     }
 
     void Input::setBlocked(bool keyboard, bool mouse)
@@ -69,30 +89,30 @@ namespace Lumos
 
     bool Input::keyDown(int key) const
     {
-        return !m_blockedkeyboard && m_keysdown.contains(key);
+        return !m_blockedkeyboard && testbit(m_keysdown, key);
     }
     bool Input::keyPressed(int key) const
     {
-        return !m_blockedkeyboard && (m_fixedStep ? m_fixedkeyspressed : m_keyspressed).contains(key);
+        return !m_blockedkeyboard && testbit((m_fixedStep ? m_fixedkeyspressed : m_keyspressed), key);
     }
 
     bool Input::keyReleased(int key) const
     {
-        return !m_blockedkeyboard && (m_fixedStep ? m_fixedkeysreleased : m_keysreleased).contains(key);
+        return !m_blockedkeyboard && testbit((m_fixedStep ? m_fixedkeysreleased : m_keysreleased), key);
     }
 
     bool Input::mouseDown(int button) const
     {
-        return !m_blockedmouse && m_buttonsdown.contains(button);
+        return !m_blockedmouse && testbit(m_buttonsdown, button);
     }
 
     bool Input::mousePressed(int button) const
     {
-        return !m_blockedmouse && (m_fixedStep ? m_fixedbuttonspressed : m_buttonspressed).contains(button);
+        return !m_blockedmouse && testbit((m_fixedStep ? m_fixedbuttonspressed : m_buttonspressed), button);
     }
     bool Input::mouseReleased(int button) const
     {
-        return !m_blockedmouse && (m_fixedStep ? m_fixedbuttonsreleased : m_buttonsreleased).contains(button);
+        return !m_blockedmouse && testbit((m_fixedStep ? m_fixedbuttonsreleased : m_buttonsreleased), button);
     }
 
     glm::vec2 Input::mousePosition() const

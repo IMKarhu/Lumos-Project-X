@@ -1,5 +1,6 @@
 #include "editoroverlay.h"
 #include "engine/engine.h"
+#include "memory/heapcounter.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
@@ -160,6 +161,11 @@ namespace Lumos::Editor
             }
         }
         const DeviceMemoryStats& mem = m_engine.memoryStats();
+        ImGui::Text("heap allocs: %u", stats.last().heapallocs);
+        ImGui::SameLine();
+        if (ImGui::Button("break on next alloc")) {
+            Allocators::g_breakonalloc = true;
+        }
         ImGui::Text("Device Memory: %u allocations (peak %u, limit %u) | %.1f MB",
                 mem.totalcount, mem.peaktotalcount, mem.maxallocations,
                 static_cast<double>(mem.totalbytes) / (1024.0 * 1024.0));

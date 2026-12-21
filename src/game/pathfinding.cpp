@@ -15,7 +15,7 @@ namespace
     }
 }
 
-std::vector<glm::ivec2> findPath(const CollisionGrid& grid, glm::ivec2 start, glm::ivec2 goal, int maxexpanded)
+std::vector<glm::ivec2> findPath(const CollisionGrid& grid, glm::ivec2 start, glm::ivec2 goal, std::pmr::memory_resource* scratch, int maxexpanded)
 {
     if (grid.isSolid(start) || grid.isSolid(goal)) {
         return {};
@@ -35,7 +35,9 @@ std::vector<glm::ivec2> findPath(const CollisionGrid& grid, glm::ivec2 start, gl
     std::vector<bool> closed(count, false);
 
     using Node = std::pair<float, int>;
-    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
+    std::pmr::vector<Node> storage{scratch};
+    storage.reserve(64);
+    std::priority_queue<Node, std::pmr::vector<Node>, std::greater<Node>> open{std::greater<Node>{}, std::move(storage)};
 
     const int startindex = toindex(start);
     const int goalindex = toindex(goal);

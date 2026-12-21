@@ -725,18 +725,19 @@ namespace Lumos
             throw std::runtime_error("Too many cube instances");
         }
         if (!renderdata.cubes.empty()) {
-            std::vector<GpuMeshInstance> instances;
-            instances.reserve(renderdata.cubes.size());
-            for (const auto& cube : renderdata.cubes) {
-                instances.push_back({
+            std::span<GpuMeshInstance> meshinstancespan = 
+                m_framedata[m_frameindex].meshinstancebuffer.mappedSpan<GpuMeshInstance>(renderdata.cubes.size());
+            for (size_t i = 0; i < renderdata.cubes.size(); ++i) {
+                const MeshInstance& cube = renderdata.cubes[i];
+                meshinstancespan[i] = GpuMeshInstance{
                     .model = cube.model,
                     .normalmatrix = glm::transpose(glm::inverse(cube.model)),
                     .color = cube.color,
                     .params = {cube.emissive, 0.0f, 0.0f, 0.0f},
                     .indices = cube.indices
-                });
+                };
             }
-            m_framedata[m_frameindex].meshinstancebuffer.write(instances);
+            // m_framedata[m_frameindex].meshinstancebuffer.write(instances);
         }
 
         m_debugvertexcount = static_cast<uint32_t>(std::min<size_t>(renderdata.debuglines.size(), MAXDEBUGVERTICES));

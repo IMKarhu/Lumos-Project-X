@@ -13,7 +13,8 @@ namespace Lumos
         // horizontal circle on the XZ plane
         void circle(glm::vec3 center, float radius, glm::vec3 color, int segments = 24);
 
-        std::vector<DebugVertex> takeVertices();
+        std::span<const DebugVertex> vertices();
+        void clear();
     private:
         std::vector<DebugVertex> m_vertices;
     };

@@ -35,10 +35,13 @@ namespace Lumos
         }
     }
 
-    std::vector<DebugVertex> DebugDraw::takeVertices()
+    std::span<const DebugVertex> DebugDraw::vertices()
     {
-        std::vector<DebugVertex> vertices = std::move(m_vertices);
+        return m_vertices;
+    }
+
+    void DebugDraw::clear()
+    {
         m_vertices.clear();
-        return vertices;
     }
 } //namespace Lumos

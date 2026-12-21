@@ -1,6 +1,8 @@
 #pragma once
 #include <glm/glm.hpp>
 #include <cstdint>
+#include <memory_resource>
+
 
 class Ecs;
 class CollisionGrid;
@@ -13,12 +15,13 @@ namespace Lumos
 
 glm::vec3 mouseAimPoint(const Ecs& ecs, const Lumos::Input& input, const Lumos::Window& window, float planeheight);
 
-void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt);
+void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt,
+        std::pmr::memory_resource* scratch);
 void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt);
 void updateAI(Ecs& ecs, float dt);
-void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt);
-void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt);
-void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
+void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
+void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
 void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt);
 void updateHealth(Ecs& ecs, float dt);
 void updateVisuals(Ecs& ecs);

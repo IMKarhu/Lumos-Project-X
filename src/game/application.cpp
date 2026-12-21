@@ -68,12 +68,12 @@ void Application::fixedUpdate(float dt)
 {
     const auto& input = m_engine.input();
     const glm::vec3 aimpoint = mouseAimPoint(m_ecs, input, *m_engine.window(), 0.6f);
-    updatePlayer(m_ecs, input, m_collisiongrid, aimpoint, dt);
+    updatePlayer(m_ecs, input, m_collisiongrid, aimpoint, dt, m_engine.frameResource());
     updateProjectiles(m_ecs, m_collisiongrid, dt);
     updateAI(m_ecs, dt);
-    updateNavigation(m_ecs, m_collisiongrid, dt);
-    updateMeleeAttacks(m_ecs, m_collisiongrid, dt);
-    updateRangedAttacks(m_ecs, m_collisiongrid, dt);
+    updateNavigation(m_ecs, m_collisiongrid, dt, m_engine.frameResource());
+    updateMeleeAttacks(m_ecs, m_collisiongrid, dt, m_engine.frameResource());
+    updateRangedAttacks(m_ecs, m_collisiongrid, dt, m_engine.frameResource());
     updateKnockback(m_ecs, m_collisiongrid, dt);
     updateHealth(m_ecs, dt);
     

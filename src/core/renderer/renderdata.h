@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <span>
 #include <glm/glm.hpp>
 
 namespace Lumos
@@ -44,7 +45,7 @@ namespace Lumos
     struct RenderData
     {
         CameraData cameradata;
-        std::vector<MeshInstance> cubes;
-        std::vector<DebugVertex> debuglines;
+        std::span<const MeshInstance> cubes;
+        std::span<const DebugVertex> debuglines;
     };
 } //namespace Lumos

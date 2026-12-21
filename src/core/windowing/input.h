@@ -1,19 +1,18 @@
 #pragma once
 #include <glm/glm.hpp>
-#include <unordered_set>
+#include <bitset>
+#include "types.h"
 
 namespace Lumos
 {
     class EventBus;
 
-    /*
-     * Keyboard and mouse state for the current frame, fed by the EventBus.
-     * Pressed/released are true only on the frame the change happened.
-     * Keys and buttons are GLFW codes.
-     */
     class Input
     {
     public:
+        static constexpr int KEYCOUNT = 512;
+        static constexpr int BUTTONCOUNT = 8;
+
         void attach(EventBus& eventbus);
         void newFrame();
         void beginFixedStep();
@@ -29,22 +28,24 @@ namespace Lumos
         bool mouseReleased(int button) const;
 
         glm::vec2 mousePosition() const;
-        float scrollDelta() const;
+        f32 scrollDelta() const;
 
     private:
-        std::unordered_set<int> m_keysdown;
-        std::unordered_set<int> m_keyspressed;
-        std::unordered_set<int> m_keysreleased;
-        std::unordered_set<int> m_buttonsdown;
-        std::unordered_set<int> m_buttonspressed;
-        std::unordered_set<int> m_buttonsreleased;
-        std::unordered_set<int> m_fixedkeyspressed;
-        std::unordered_set<int> m_fixedkeysreleased;
-        std::unordered_set<int> m_fixedbuttonspressed;
-        std::unordered_set<int> m_fixedbuttonsreleased;
+        using keybits = std::bitset<KEYCOUNT>;
+        using buttonbits = std::bitset<BUTTONCOUNT>;
+        keybits m_keysdown;
+        keybits m_keyspressed;
+        keybits m_keysreleased;
+        keybits m_fixedkeyspressed;
+        keybits m_fixedkeysreleased;
+        buttonbits m_buttonsdown;
+        buttonbits m_buttonspressed;
+        buttonbits m_buttonsreleased;
+        buttonbits m_fixedbuttonspressed;
+        buttonbits m_fixedbuttonsreleased;
 
         glm::vec2 m_mouseposition{0.0f};
-        float m_scroll = 0.0f;
+        f32 m_scroll = 0.0f;
         bool m_fixedStep = false;
         bool m_blockedkeyboard = false;
         bool m_blockedmouse = false;

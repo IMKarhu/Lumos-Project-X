@@ -183,8 +183,10 @@ glm::vec3 mouseAimPoint(const Ecs& ecs, const Lumos::Input& input, const Lumos::
     return origin + direction * t;
 }
 
-void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt)
+void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt,
+        std::pmr::memory_resource* scratch)
 {
+    std::pmr::vector<BoltSpawn> spawns{scratch};
     // the camera sits at +offset from its target, so "up the screen" points the opposite way
     const float yaw = glm::radians(cameraYaw(ecs));
     const glm::vec3 forward{-std::sin(yaw), 0.0f, -std::cos(yaw)};
@@ -202,7 +204,6 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
     const bool dashpressed = input.keyPressed(GLFW_KEY_SPACE) || input.keyPressed(GLFW_KEY_LEFT_SHIFT);
     const bool firing = input.mouseDown(GLFW_MOUSE_BUTTON_LEFT);
 
-    std::vector<BoltSpawn> spawns;
 
     for (auto [ent, player, transform] : ecs.each<PlayerController, Lumos::Transform>()) {
         const float radius = radiusOf(ecs, ent, 0.3f);
@@ -342,7 +343,7 @@ void updateAI(Ecs& ecs, float dt)
     }
 }
 
-void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt)
+void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
 {
     for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform>()) {
         if (!navigator.hasdestination) {
@@ -355,7 +356,7 @@ void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt)
         navigator.repathtimer -= dt;
         if (navigator.repathtimer <= 0.0f) {
             navigator.repathtimer = navigator.repathinterval;
-            navigator.path = findPath(grid, grid.cellAt(transform.position), grid.cellAt(navigator.destination));
+            navigator.path = findPath(grid, grid.cellAt(transform.position), grid.cellAt(navigator.destination), scratch);
             navigator.pathindex = 0;
         }
 
@@ -379,11 +380,11 @@ void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt)
     }
 }
 
-void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
+void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
 {
     const PlayerInfo player = playerInfo(ecs);
     struct Hit { glm::vec3 knockback; float amount; };
-    std::vector<Hit> hits;
+    std::pmr::vector<Hit> hits{scratch};
 
     for (auto [ent, ai, melee, transform] : ecs.each<AI, MeleeAttack, Lumos::Transform>()) {
         const glm::vec3 toplayer = flat(player.position - transform.position);
@@ -438,10 +439,10 @@ void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
     }
 }
 
-void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt)
+void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
 {
     const PlayerInfo player = playerInfo(ecs);
-    std::vector<BoltSpawn> spawns;
+    std::pmr::vector<BoltSpawn> spawns{scratch};
 
     for (auto [ent, ai, ranged, transform] : ecs.each<AI, RangedAttack, Lumos::Transform>()) {
         // an entity with both attacks: the melee one owns the windup once it has started

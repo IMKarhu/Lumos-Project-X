@@ -1,4 +1,6 @@
 #pragma once
+#include "memory/arena.h"
+#include "memory/arenaresource.h"
 #include "resources/resourcemanager.h"
 #include "windowing/window.h"
 #include "windowing/events.h"
@@ -32,6 +34,8 @@ namespace Lumos
         void stepOnce();
         double timeScale() const;
 
+        Allocators::Arena& frameArena();
+        std::pmr::memory_resource* frameResource();
         ResourceManager* resourceManager() const;
         Window* window() const;
         const Input& input() const;
@@ -48,6 +52,8 @@ namespace Lumos
         void setTitle(const std::string& title);
         void waitIdle();
     private:
+        Allocators::Arena m_framearena{Allocators::MiB(256)};
+        Allocators::ArenaResource m_frameresource{m_framearena};
         bool m_initialized = false;
         bool m_running = true;
         std::chrono::steady_clock::time_point m_lastframe;
@@ -60,6 +66,8 @@ namespace Lumos
         bool m_gputimingvalid = false;
         FrameStats m_framestats;
         FrameSample m_sample;
+        std::vector<MeshInstance> m_cubes;
+
 
         std::unique_ptr<Window> m_window;
         std::unique_ptr<Renderer> m_renderer;

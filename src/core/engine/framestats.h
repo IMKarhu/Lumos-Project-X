@@ -104,6 +104,7 @@ namespace Lumos
         std::array<float, CPUSLOTCOUNT> ms{};
         uint32_t instances = 0;
         uint32_t drawcalls = 0;
+        uint32_t heapallocs = 0;
 
         float& operator[](statSlot slot) { return ms[static_cast<size_t>(slot)]; }
         float operator[](statSlot slot) const { return ms[static_cast<size_t>(slot)]; }

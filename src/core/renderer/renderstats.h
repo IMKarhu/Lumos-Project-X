@@ -1,21 +1,21 @@
 #pragma once
-#include <cstdint>
+#include "types.h"
 
 namespace Lumos
 {
     struct RenderStats
     {
-        float fencems = 0.0f;   // CPU waiting for GPU
-        float acquirems = 0.0f; // may be blocked when vsync on
-        float presentms = 0.0f; // may be blocked when vsync on
-        float preparems = 0.0f; // prepare frame
-        float recordms = 0.0f;  // recordcommandbuf
-        float submitms = 0.0f;  // end cmdbuf + reset + que submit
-        float gpuframes = 0.0f;
-        float gpuscenes = 0.0f;
-        float gpuuims = 0.0f;
-        uint32_t instances = 0;
-        uint32_t drawcalls = 0;
+        f32 fencems = 0.0f;   // CPU waiting for GPU
+        f32 acquirems = 0.0f; // may be blocked when vsync on
+        f32 presentms = 0.0f; // may be blocked when vsync on
+        f32 preparems = 0.0f; // prepare frame
+        f32 recordms = 0.0f;  // recordcommandbuf
+        f32 submitms = 0.0f;  // end cmdbuf + reset + que submit
+        f32 gpuframes = 0.0f;
+        f32 gpuscenes = 0.0f;
+        f32 gpuuims = 0.0f;
+        u32 instances = 0;
+        u32 drawcalls = 0;
         bool gpuvalid = false; //is the timestaps supported?
     };
 } // namespace Lumos

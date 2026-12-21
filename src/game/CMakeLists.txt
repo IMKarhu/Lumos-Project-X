@@ -9,6 +9,7 @@ add_executable(game
     collisiongrid.cpp
     pathfinding.h
     pathfinding.cpp
+    heapcount.cpp
 )
 
 target_link_libraries(game

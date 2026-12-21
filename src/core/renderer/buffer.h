@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstring>
 #include <cstddef>
+#include <span>
 #include <vulkan/vulkan.h>
 
 #include "vkunique.h"
@@ -41,7 +42,13 @@ namespace Lumos
             assert(offset + bytes <= m_size && "Write past the end of the size");
             std::memcpy(static_cast<std::byte*>(m_mappeddata) + offset, std::ranges::data(data), bytes);
         }
-
+        template<typename T>
+        [[nodiscard]] std::span<T> mappedSpan(size_t count) {
+            static_assert(std::is_trivially_copy_assignable_v<T>, "Must be trivially copyable");
+            assert(m_mappeddata && "Buffer is not host visible");
+            assert(count* sizeof(T) <= m_size && "Span past the end of buffer");
+            return { static_cast<T*>(m_mappeddata), count };
+        }
 
     private:
         Buffer(DeviceMemory memory,

@@ -4,10 +4,12 @@
 #include <stdexcept>
 #include <algorithm>
 #include <filesystem>
+#include "types.h"
 #include "iapplication.h"
 #include "overlay.h"
 #include "resources/texture.h"
 #include "math/projection.h"
+#include "memory/heapcounter.h"
 #include "scopedtimer.h"
 
 namespace Lumos
@@ -51,6 +53,7 @@ namespace Lumos
             //         std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"testsprite.ktx2");
 
             m_initialized = true;
+
         }
         return m_initialized;
     }
@@ -67,7 +70,9 @@ namespace Lumos
 
         while (m_running)
         {
+            m_framearena.reset();
             const auto framestart = ScopedTimer::clock::now();
+            const u64 before = Allocators::g_heapallocs.load(std::memory_order_relaxed);
             m_sample = {};
             {
                 ScopedTimer timer(m_sample[statSlot::Events]);
@@ -111,6 +116,7 @@ namespace Lumos
             render(app.world());
 
             auto& sample = m_sample;
+            sample.heapallocs = static_cast<u32>(Allocators::g_heapallocs.load(std::memory_order_relaxed) - before);
             sample[statSlot::Frame] = std::chrono::duration<float, std::milli>(ScopedTimer::clock::now() - framestart).count();
             sample[statSlot::Wait] = sample[statSlot::Fence] + sample[statSlot::Acquire] + sample[statSlot::Present];
             sample[statSlot::Work] = sample[statSlot::Frame] - sample[statSlot::Wait];
@@ -128,30 +134,38 @@ namespace Lumos
         if (!m_renderer) {
             return;
         }
-        RenderData renderdata{};
+        RenderData renderdata;
         {
             ScopedTimer timer(m_sample[statSlot::BuildRenderData]);
+            CameraData camera;
             for (auto [ent, cam] : ecs.each<Camera>()) {
-                renderdata.cameradata.target = cam.target;
-                renderdata.cameradata.distance = cam.distance;
-                renderdata.cameradata.pitch = cam.pitch;
-                renderdata.cameradata.yaw = cam.yaw;
-                renderdata.cameradata.fov = cam.fov;
-                renderdata.cameradata.znear = cam.znear;
-                renderdata.cameradata.zfar = cam.zfar;
-
+                camera.target = cam.target;
+                camera.distance = cam.distance;
+                camera.pitch = cam.pitch;
+                camera.yaw = cam.yaw;
+                camera.fov = cam.fov;
+                camera.znear = cam.znear;
+                camera.zfar = cam.zfar;
             }
+
+            m_cubes.clear();
             for (auto [ent, cubemesh, transform] : ecs.each<CubeMesh, Transform>()) {
-                renderdata.cubes.push_back({
+                m_cubes.push_back({
                         .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
                         .color = cubemesh.color,
                         .emissive = cubemesh.emissive
                         });
 
             }
-            renderdata.debuglines = m_debugdraw.takeVertices();
+
+            renderdata = {
+                .cameradata = camera,
+                .cubes = m_cubes,
+                .debuglines = m_debugdraw.vertices()
+            };
         }
         const RenderStats rendstats = m_renderer->render(renderdata);
+        m_debugdraw.clear();
         m_sample[statSlot::Fence] = rendstats.fencems;
         m_sample[statSlot::Acquire] = rendstats.acquirems;
         m_sample[statSlot::Present] = rendstats.presentms;
@@ -205,6 +219,16 @@ namespace Lumos
     double LumosEngine::timeScale() const
     {
         return m_timescale;
+    }
+
+    Allocators::Arena& LumosEngine::frameArena()
+    {
+        return m_framearena;
+    }
+
+    std::pmr::memory_resource* LumosEngine::frameResource()
+    {
+        return &m_frameresource;
     }
 
     ResourceManager* LumosEngine::resourceManager() const
