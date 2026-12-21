@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 
+#include "types.h"
 #include "rendererconfig.h"
 #include "renderdata.h"
 #include "engine/logging.h"
@@ -26,9 +27,9 @@ namespace Lumos
         VkInstance instance;
         VkPhysicalDevice pdevice;
         VkDevice device;
-        uint32_t queuefamily;
+        u32 queuefamily;
         VkQueue queue;
-        uint32_t imagecount;
+        u32 imagecount;
         VkFormat colorformat;
         VkFormat uiformat;
         VkFormat depthformat;
@@ -81,7 +82,7 @@ namespace Lumos
         void transitionImageLayout(const Image& image,
                                    VkImageLayout oldlayout,
                                    VkImageLayout newlayout);
-        void copyBufferToImage(const Buffer& buffer, const Image& image, uint32_t levelcount, std::span<const VkDeviceSize> leveloffsets);
+        void copyBufferToImage(const Buffer& buffer, const Image& image, u32 levelcount, std::span<const VkDeviceSize> leveloffsets);
     private:
         bool beginFrame(RenderStats& stats);
         void endFrame(RenderStats& stats);
@@ -132,12 +133,12 @@ namespace Lumos
         GpuTimer m_gputimer;
         GpuTimer::Results m_lastResults{};
 
-        uint32_t m_frameindex = 0;
-        uint32_t m_imageindex = 0;
-        static constexpr uint32_t MAXMESHINSTANCES = 10000;
-        static constexpr uint32_t MAXDEBUGVERTICES = 65536;
-        static constexpr uint32_t MAXBINDLESSTEXTURES = 1024;
-        static constexpr uint32_t MAXBINDLESSSAMPLERS = 16;
+        u32 m_frameindex = 0;
+        u32 m_imageindex = 0;
+        static constexpr u32 MAXMESHINSTANCES = 10000;
+        static constexpr u32 MAXDEBUGVERTICES = 65536;
+        static constexpr u32 MAXBINDLESSTEXTURES = 1024;
+        static constexpr u32 MAXBINDLESSSAMPLERS = 16;
 
         //current frame data
         struct FrameData
@@ -164,7 +165,7 @@ namespace Lumos
         UniqueDescriptorPool m_descriptorpool;
         std::vector<VkDescriptorSet> m_camerasets;
         UniqueDescriptorPool m_bindlesspool;
-        uint32_t m_nexttextureidx = 0;
+        u32 m_nexttextureidx = 0;
         std::vector<VkSampler> m_bindlesssamplers;
 
         UniqueDescriptorSetLayout m_meshinstancesetlayout; // one storage buffer with the per-instance data
@@ -178,10 +179,10 @@ namespace Lumos
 
         Buffer m_cubevertexbuffer;
         Buffer m_cubeindexbuffer;
-        uint32_t m_cubeindexcount = 0;
+        u32 m_cubeindexcount = 0;
         std::unique_ptr<GraphicsPipeline> m_cubepipeline;
         std::unique_ptr<GraphicsPipeline> m_debugpipeline;
-        uint32_t m_debugvertexcount = 0;
+        u32 m_debugvertexcount = 0;
 
     };
 } //namespace Lumos

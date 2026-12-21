@@ -128,9 +128,9 @@ namespace Lumos
     {
     }
 
-    uint32_t Renderer::registerTexture(const Image& image)
+    u32 Renderer::registerTexture(const Image& image)
     {
-        const uint32_t index = m_nexttextureidx++;
+        const u32 index = m_nexttextureidx++;
         VkDescriptorImageInfo info {
             .imageView = image.imageview(),
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
@@ -148,13 +148,13 @@ namespace Lumos
         return index;
     }
 
-    uint32_t Renderer::registerSampler(VkSampler sampler)
+    u32 Renderer::registerSampler(VkSampler sampler)
     {
         if (auto it = std::ranges::find(m_bindlesssamplers, sampler);
                 it != m_bindlesssamplers.end()) {
-            return static_cast<uint32_t>(it - m_bindlesssamplers.begin());
+            return static_cast<u32>(it - m_bindlesssamplers.begin());
         }
-        const uint32_t index = static_cast<uint32_t>(m_bindlesssamplers.size());
+        const u32 index = static_cast<u32>(m_bindlesssamplers.size());
         m_bindlesssamplers.push_back(sampler);
         VkDescriptorImageInfo info {
             .sampler = sampler
@@ -181,7 +181,7 @@ namespace Lumos
             .device = m_device->device(),
             .queuefamily = m_device->findQueueFamilies(m_device->pdevice()).graphicsFamily.value(),
             .queue = m_device->graphicsQueue(),
-            .imagecount = static_cast<uint32_t>(m_swapchain->images().size()),
+            .imagecount = static_cast<u32>(m_swapchain->images().size()),
             .colorformat = m_swapchain->imageformat(),
             .uiformat = m_swapchain->uiformat(),
             .depthformat = m_depthformat
@@ -327,7 +327,7 @@ namespace Lumos
     }
 
 
-    void Renderer::copyBufferToImage(const Buffer& buffer, const Image& image, uint32_t levelcount, std::span<const VkDeviceSize> leveloffsets)
+    void Renderer::copyBufferToImage(const Buffer& buffer, const Image& image, u32 levelcount, std::span<const VkDeviceSize> leveloffsets)
     {
         const ImageDescription& desc = image.description();
         assert(levelcount <= desc.miplevels);
@@ -335,7 +335,7 @@ namespace Lumos
 
         std::vector<VkBufferImageCopy> regions;
         regions.reserve(levelcount);
-        for (uint32_t i = 0; i < levelcount; ++i) {
+        for (u32 i = 0; i < levelcount; ++i) {
             regions.push_back({
                     .bufferOffset = leveloffsets[i],
                     .bufferRowLength = 0,
@@ -359,7 +359,7 @@ namespace Lumos
                                buffer.buffer(),
                                image.image(),
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               static_cast<uint32_t>(regions.size()),
+                               static_cast<u32>(regions.size()),
                                regions.data());
         endSingleTimeCommands(cmdbuf);
     }
@@ -532,8 +532,8 @@ namespace Lumos
 
         vkCmdBeginRendering(cmdbuf, &renderinfo);
 
-        uint32_t width = static_cast<float>(m_swapchain->extent().width);
-        uint32_t height = static_cast<float>(m_swapchain->extent().height);
+        u32 width = static_cast<f32>(m_swapchain->extent().width);
+        u32 height = static_cast<f32>(m_swapchain->extent().height);
         VkViewport viewport{};
         viewport.x = 0.0f;
         viewport.y = 0.0f;
@@ -641,7 +641,7 @@ namespace Lumos
         m_gputimer.begin(cmdbuf, m_frameindex, Scope::Scene);
         beginSwapchainRendering(cmdbuf);
 
-        const uint32_t cubecount = static_cast<uint32_t>(renderdata.cubes.size());
+        const u32 cubecount = static_cast<u32>(renderdata.cubes.size());
         if (cubecount > 0 && m_cubepipeline) {
             m_cubepipeline->bind(cmdbuf);
             const std::array cubesets {
@@ -652,7 +652,7 @@ namespace Lumos
             vkCmdBindDescriptorSets(cmdbuf,
                     VK_PIPELINE_BIND_POINT_GRAPHICS,
                     m_cubepipeline->layout(),
-                    0, static_cast<uint32_t>(cubesets.size()),
+                    0, static_cast<u32>(cubesets.size()),
                     cubesets.data(),
                     0,
                     nullptr);
@@ -740,7 +740,7 @@ namespace Lumos
             // m_framedata[m_frameindex].meshinstancebuffer.write(instances);
         }
 
-        m_debugvertexcount = static_cast<uint32_t>(std::min<size_t>(renderdata.debuglines.size(), MAXDEBUGVERTICES));
+        m_debugvertexcount = static_cast<u32>(std::min<size_t>(renderdata.debuglines.size(), MAXDEBUGVERTICES));
         m_debugvertexcount -= m_debugvertexcount % 2;
         if (m_debugvertexcount > 0) {
             m_framedata[m_frameindex].debugvertexbuffer.write(std::span(renderdata.debuglines).first(m_debugvertexcount));
@@ -749,8 +749,8 @@ namespace Lumos
         const CameraData& camera = renderdata.cameradata;
         CameraUBO ubo{};
         const VkExtent2D extent = m_swapchain->extent();
-        const float aspect = extent.height > 0
-            ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
+        const f32 aspect = extent.height > 0
+            ? static_cast<f32>(extent.width) / static_cast<f32>(extent.height)
             : 1.0f;
         ubo.view = Math::perspectiveView(camera);
         ubo.proj = Math::perspectiveProjection(camera.fov, aspect, camera.znear, camera.zfar);
@@ -943,14 +943,14 @@ namespace Lumos
 
         VkDescriptorSetLayoutBindingFlagsCreateInfo flagsinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
-            .bindingCount = static_cast<uint32_t>(bindingflags.size()),
+            .bindingCount = static_cast<u32>(bindingflags.size()),
             .pBindingFlags = bindingflags.data()
         };
         VkDescriptorSetLayoutCreateInfo texturesamplerinfoo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
             .pNext = &flagsinfo,
             .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
-            .bindingCount = static_cast<uint32_t>(bindingss.size()),
+            .bindingCount = static_cast<u32>(bindingss.size()),
             .pBindings = bindingss.data()
         };
         auto texlayout = createUnique<vkDestroyDescriptorSetLayout>(m_device->device(), vkCreateDescriptorSetLayout, texturesamplerinfoo);
@@ -1000,8 +1000,8 @@ namespace Lumos
 
     void Renderer::recreateSwapchain()
     {
-        int width;
-        int height;
+        i32 width;
+        i32 height;
         m_window.windowDimensions(width, height);
         while (width <= 0 || height <= 0) {
             if (m_window.shouldClose()) {
@@ -1036,14 +1036,14 @@ namespace Lumos
     {
         std::array<VkDescriptorPoolSize, 2> poolsizes{};
         poolsizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        poolsizes[0].descriptorCount = static_cast<uint32_t>(m_framedata.size());
+        poolsizes[0].descriptorCount = static_cast<u32>(m_framedata.size());
         poolsizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        poolsizes[1].descriptorCount = static_cast<uint32_t>(m_framedata.size());
+        poolsizes[1].descriptorCount = static_cast<u32>(m_framedata.size());
 
         VkDescriptorPoolCreateInfo poolinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-            .maxSets = static_cast<uint32_t>(m_framedata.size() * 2),
-            .poolSizeCount = static_cast<uint32_t>(poolsizes.size()),
+            .maxSets = static_cast<u32>(m_framedata.size() * 2),
+            .poolSizeCount = static_cast<u32>(poolsizes.size()),
             .pPoolSizes = poolsizes.data()
         };
 
@@ -1061,7 +1061,7 @@ namespace Lumos
              .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
              .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
              .maxSets = 1,
-             .poolSizeCount = static_cast<uint32_t>(bindlesspool.size()),
+             .poolSizeCount = static_cast<u32>(bindlesspool.size()),
              .pPoolSizes = bindlesspool.data()
         };
         pool = createUnique<vkDestroyDescriptorPool>(m_device->device(), vkCreateDescriptorPool, bindlesspoolinfo);
@@ -1079,7 +1079,7 @@ namespace Lumos
         VkDescriptorSetAllocateInfo allocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
             .descriptorPool = m_descriptorpool.handle(),
-            .descriptorSetCount = static_cast<uint32_t>(m_camerasets.size()),
+            .descriptorSetCount = static_cast<u32>(m_camerasets.size()),
             .pSetLayouts = layouts.data()
         };
         if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &allocinfo, m_camerasets.data()))) {
@@ -1091,7 +1091,7 @@ namespace Lumos
         VkDescriptorSetAllocateInfo meshallocinfo {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
             .descriptorPool = m_descriptorpool.handle(),
-            .descriptorSetCount = static_cast<uint32_t>(m_meshinstancesets.size()),
+            .descriptorSetCount = static_cast<u32>(m_meshinstancesets.size()),
             .pSetLayouts = meshlayouts.data()
         };
         if (!VkCheck(vkAllocateDescriptorSets(m_device->device(), &meshallocinfo, m_meshinstancesets.data()))) {
@@ -1164,14 +1164,14 @@ namespace Lumos
         }
         m_cubevertexbuffer = std::move(*buf);
         buf = createDeviceLocalBuffer(cube.indices.data(),
-                cube.indices.size() * sizeof(uint32_t),
+                cube.indices.size() * sizeof(u32),
                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         if (!buf) {
             LS_LOG_VK_ERROR(m_consolelogger, buf.error());
             return;
         }
         m_cubeindexbuffer = std::move(*buf);
-        m_cubeindexcount = static_cast<uint32_t>(cube.indices.size());
+        m_cubeindexcount = static_cast<u32>(cube.indices.size());
     }
 
     void Renderer::createCubePipeline()
