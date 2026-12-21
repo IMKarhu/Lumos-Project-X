@@ -1,6 +1,6 @@
 project(LumosCore VERSION 0.1.0 LANGUAGES CXX)
 
-add_library(lumos_core STATIC)
+add_library(lumos_core STATIC types.h)
 add_library(Lumos::Core ALIAS lumos_core)
 
 target_compile_features(lumos_core PUBLIC cxx_std_23)
@@ -22,6 +22,7 @@ target_include_directories(lumos_core
 
 find_package(Vulkan REQUIRED)
 
+add_subdirectory(memory)
 add_subdirectory(engine)
 add_subdirectory(resources)
 add_subdirectory(ecs)
