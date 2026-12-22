@@ -36,12 +36,12 @@ Benchmark::State Benchmark::state()
     return m_state;
 }
 
-uint32_t Benchmark::progress()
+Lumos::u32 Benchmark::progress()
 {
     return m_frame;
 }
 
-std::string Benchmark::resulRow(uint32_t allocations)
+std::string Benchmark::resulRow(Lumos::u32 allocations)
 {
     const auto cpu = Lumos::summarize(m_cpu);
     const auto gpuframe = Lumos::summarize(m_gpuframe);

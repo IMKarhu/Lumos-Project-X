@@ -115,8 +115,10 @@ namespace Lumos
             render(app.world());
 
             auto& sample = m_sample;
-            sample.heapallocs = static_cast<u32>(Allocators::g_heapallocs.load(std::memory_order_relaxed) - before);
-            sample[statSlot::Frame] = std::chrono::duration<float, std::milli>(ScopedTimer::clock::now() - framestart).count();
+            sample.heapallocsperframe = static_cast<u32>(Allocators::g_heapallocs.load(std::memory_order_relaxed) - before);
+            sample.totalheapallocs = Allocators::g_heapalive.load(std::memory_order_relaxed);
+            sample.totalheapbytes = Allocators::g_heapbytes.load(std::memory_order_relaxed);
+            sample[statSlot::Frame] = std::chrono::duration<f32, std::milli>(ScopedTimer::clock::now() - framestart).count();
             sample[statSlot::Wait] = sample[statSlot::Fence] + sample[statSlot::Acquire] + sample[statSlot::Present];
             sample[statSlot::Work] = sample[statSlot::Frame] - sample[statSlot::Wait];
             m_framestats.push(sample);

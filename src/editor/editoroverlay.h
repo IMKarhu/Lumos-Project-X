@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include "engine/engine.h"
+#include "types.h"
 #include "engine/iapplication.h"
 #include "engine/overlay.h"
 #include "editorbenchmark.h"

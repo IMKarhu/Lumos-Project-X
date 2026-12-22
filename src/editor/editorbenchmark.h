@@ -1,5 +1,5 @@
 #pragma once
-#include <cstdint>
+#include "types.h"
 #include <string>
 #include <vector>
 
@@ -8,8 +8,8 @@
 class Benchmark
 {
 public:
-    static constexpr uint32_t WARMUP = 120;
-    static constexpr uint32_t CAPTURE = 600;
+    static constexpr Lumos::u32 WARMUP = 120;
+    static constexpr Lumos::u32 CAPTURE = 600;
     enum class State
     {
         Idle,
@@ -22,13 +22,13 @@ public:
     void push(const Lumos::FrameSample& sample, bool gpuvalid);
 
     State state();
-    uint32_t progress();
-    std::string resulRow(uint32_t allocations);
+    Lumos::u32 progress();
+    std::string resulRow(Lumos::u32 allocations);
 private:
     State m_state = State::Idle;
-    uint32_t m_frame = 0;
-    uint32_t m_instances = 0;
-    std::vector<float> m_cpu;
-    std::vector<float> m_gpuframe;
-    std::vector<float> m_gpuscene;
+    Lumos::u32 m_frame = 0;
+    Lumos::u32 m_instances = 0;
+    std::vector<Lumos::f32> m_cpu;
+    std::vector<Lumos::f32> m_gpuframe;
+    std::vector<Lumos::f32> m_gpuscene;
 };

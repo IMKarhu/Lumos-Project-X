@@ -1,4 +1,5 @@
 #pragma once
+#include "types.h"
 #include <cstdint>
 #include <algorithm>
 #include <numeric>
@@ -102,12 +103,14 @@ namespace Lumos
     struct FrameSample
     {
         std::array<float, CPUSLOTCOUNT> ms{};
-        uint32_t instances = 0;
-        uint32_t drawcalls = 0;
-        uint32_t heapallocs = 0;
+        u32 instances = 0;
+        u32 drawcalls = 0;
+        u32 heapallocsperframe = 0;
+        u64 totalheapallocs = 0;
+        u64 totalheapbytes = 0;
 
-        float& operator[](statSlot slot) { return ms[static_cast<size_t>(slot)]; }
-        float operator[](statSlot slot) const { return ms[static_cast<size_t>(slot)]; }
+        f32& operator[](statSlot slot) { return ms[static_cast<size_t>(slot)]; }
+        f32 operator[](statSlot slot) const { return ms[static_cast<size_t>(slot)]; }
     };
 
     //CPU Only

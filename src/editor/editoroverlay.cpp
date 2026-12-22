@@ -155,14 +155,16 @@ namespace Lumos::Editor
             }
         }
         const DeviceMemoryStats& mem = m_engine.memoryStats();
-        ImGui::Text("heap allocs: %u", stats.last().heapallocs);
+        ImGui::Text("Heap allocs per frame: %u", stats.last().heapallocsperframe);
         ImGui::SameLine();
-        if (ImGui::Button("break on next alloc")) {
+        if (ImGui::Button("Break on next alloc")) {
             Allocators::g_breakonalloc = true;
         }
+        ImGui::Text("Live heap allocs: %llu", stats.last().totalheapallocs);
+        ImGui::Text("Live heap bytes allocated: %.2f MB", static_cast<f64>(stats.last().totalheapbytes) / (1024 * 1024));
         ImGui::Text("Device Memory: %u allocations (peak %u, limit %u) | %.1f MB",
                 mem.totalcount, mem.peaktotalcount, mem.maxallocations,
-                static_cast<double>(mem.totalbytes) / (1024.0 * 1024.0));
+                static_cast<f64>(mem.totalbytes) / (1024.0 * 1024.0));
         if (ImGui::CollapsingHeader("Memory types")) {
             if (ImGui::BeginTable("memtypes", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
                 ImGui::TableSetupColumn("type");
