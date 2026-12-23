@@ -362,7 +362,7 @@ void updateNavigation(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float d
         }
 
         glm::vec3 target = navigator.destination;
-        while (navigator.pathindex < navigator.path.size()) {
+        while (navigator.pathindex < navigator.pathlength) {
             const glm::ivec2 cell = navigator.path[navigator.pathindex];
             const glm::vec3 waypoint{static_cast<float>(cell.x), transform.position.y, static_cast<float>(cell.y)};
             if (glm::length(flat(waypoint - transform.position)) < 0.2f) {
@@ -370,7 +370,7 @@ void updateNavigation(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float d
                 continue;
             }
             // the last cell is the destination's own cell: head for the destination directly
-            if (navigator.pathindex + 1 < navigator.path.size()) {
+            if (navigator.pathindex + 1 < navigator.pathlength) {
                 target = waypoint;
             }
             break;
@@ -657,7 +657,7 @@ void drawCollisionDebug(Lumos::World::Ecs& ecs, const CollisionGrid& grid, Lumos
     for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform>()) {
         glm::vec3 previous = transform.position;
         previous.y = 0.05f;
-        for (size_t i = navigator.pathindex; i < navigator.path.size(); ++i) {
+        for (size_t i = navigator.pathindex; i < navigator.pathlength; ++i) {
             const glm::vec3 point{static_cast<float>(navigator.path[i].x), 0.05f, static_cast<float>(navigator.path[i].y)};
             debugdraw.line(previous, point, pathcolor);
             previous = point;

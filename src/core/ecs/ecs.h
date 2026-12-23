@@ -160,6 +160,7 @@ namespace Lumos::World
 
     template<typename T>
     void Ecs::addComponent(Entity ent, const T& component) {
+        assert(isAlive(ent));
         registerComponentPool<T>();
         getComponentPool<T>()->add(ent, component);
     }

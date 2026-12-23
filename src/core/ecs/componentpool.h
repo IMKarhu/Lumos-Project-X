@@ -40,10 +40,14 @@ namespace Lumos::World
         }
 
         std::span<const Entity> entities() const override {
-            return m_entities;
+            return m_entities.first(m_count);
         }
 
         bool has(Entity ent) const {
+            if (indexOfEntity(ent) >= m_entityindex.size()) {
+                return false;
+            }
+
             u32 idx = m_entityindex[indexOfEntity(ent)];
             return idx != NONE && m_entities[idx] == ent;
         }

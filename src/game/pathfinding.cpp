@@ -69,6 +69,7 @@ uint32_t findPath(const CollisionGrid& grid, glm::ivec2 start, glm::ivec2 goal, 
                     out[k] = tocell(i);
                 }
             }
+            return kept;
         }
 
         const glm::ivec2 cell = tocell(current);
