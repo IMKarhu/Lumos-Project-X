@@ -26,7 +26,6 @@ target_sources(lumos_core
         gputimer.h
         gputimer.cpp
         devicememory.h
-        devicememory.cpp
         memorystats.h
 )
 

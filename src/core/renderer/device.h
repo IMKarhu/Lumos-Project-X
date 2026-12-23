@@ -61,9 +61,9 @@ namespace Lumos
         VkFormat depthformat();
         bool stenchilComponent(VkFormat format);
         const DeviceMemoryStats& memoryStats() const;
-        std::expected<DeviceMemory, VkResult> allocateMemory(VkDeviceSize size, uint32_t memorytype);
+        bool allocateMemory(DeviceMemory& memory, const VkMemoryRequirements requirements, VkMemoryPropertyFlags properties);
+        void freeMemory(DeviceMemory& memory);
     private:
-        friend class DeviceMemory;
         Window& m_window;
         bool createInstance();
         bool createSurface();
@@ -83,7 +83,6 @@ namespace Lumos
         VkDebugUtilsMessengerEXT m_debugmessenger = VK_NULL_HANDLE;
         VkPhysicalDeviceProperties m_properties{};
         uint32_t m_timestampvalidbits = 0;
-        void freeMemory(VkDeviceMemory memory, VkDeviceSize size, uint32_t memorytype);
         void initMemoryStats();
         bool checkDeviceExtensionSupport(VkPhysicalDevice pdevice);
         bool checkValidationSupport() const;

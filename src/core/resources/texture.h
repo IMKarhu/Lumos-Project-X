@@ -27,5 +27,6 @@ namespace Lumos
         uint32_t m_samplerindex = 0;
         Image m_image;
         VkSampler m_sampler = VK_NULL_HANDLE;
+        Device* m_device = nullptr;
     };
 } //namespace Lumos

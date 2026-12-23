@@ -1,19 +1,15 @@
 #include "image.h"
 #include "device.h"
+#include "errorcheck.h"
 #include <cassert>
 
 namespace Lumos
 {
-    Image::Image(DeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description)
-        : m_memory(std::move(memory))
-        , m_image(std::move(image))
-        , m_imageview(std::move(view))
-        , m_description(description) {}
-
-    std::expected<Image, VkResult> Image::create(Device& device, const ImageDescription& imagedesc)
+    bool createImage(Device& device, Image& image, const ImageDescription& imagedesc)
     {
-        VkImageCreateInfo imageinfo {
+        VkImageCreateInfo info {
             .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .flags = imagedesc.flags,
             .imageType = VK_IMAGE_TYPE_2D,
             .format = imagedesc.format,
             .extent = {imagedesc.width, imagedesc.height, 1},
@@ -25,29 +21,29 @@ namespace Lumos
             .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
         };
-        auto image = createUnique<vkDestroyImage>(device.device(), vkCreateImage, imageinfo);
-        if (!image) {
-            return std::unexpected(image.error());
+
+        if (!VkCheck(vkCreateImage(device.device(), &info, nullptr, &image.m_handle))) {
+            destroyImage(device, image);
+            return false;
         }
 
+        image.m_description = imagedesc;
         VkMemoryRequirements memrequirements;
-        vkGetImageMemoryRequirements(device.device(), image->handle(), &memrequirements);
-        std::optional<uint32_t> memtype = device.findMemoryType(memrequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        if (!memtype) {
-            return std::unexpected(VK_ERROR_FEATURE_NOT_PRESENT);
-        }
-        auto memory = device.allocateMemory(memrequirements.size, *memtype);
-        if (!memory) {
-            return std::unexpected(memory.error());
-        }
-        if (const VkResult result = vkBindImageMemory(device.device(), image->handle(), memory->handle(), 0);
-                result != VK_SUCCESS) {
-            return std::unexpected(result);
+        vkGetImageMemoryRequirements(device.device(), image.m_handle, &memrequirements);
+
+        if (!device.allocateMemory(image.m_memory, memrequirements, imagedesc.properties)) {
+            destroyImage(device, image);
+            return false;
         }
 
-        VkImageViewCreateInfo imageviewinfo {
+        if (!VkCheck(vkBindImageMemory(device.device(), image.m_handle, image.m_memory.m_memory, 0))) {
+            destroyImage(device, image);
+            return false;
+        }
+
+        VkImageViewCreateInfo viewinfo {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-            .image = image->handle(),
+            .image = image.m_handle,
             .viewType = imagedesc.viewtype,
             .format = imagedesc.format,
             .components = {
@@ -64,66 +60,36 @@ namespace Lumos
                 .layerCount = imagedesc.arraylayers
             }
         };
-        auto view = createUnique<vkDestroyImageView>(device.device(), vkCreateImageView, imageviewinfo);
-        if (!view) {
-            return std::unexpected(view.error());
+
+        if (!VkCheck(vkCreateImageView(device.device(), &viewinfo, nullptr, &image.m_view))) {
+            destroyImage(device, image);
+            return false;
         }
-        return Image(std::move(*memory), std::move(*image), std::move(*view), imagedesc);
+
+        return true;
     }
 
-    VkImage Image::image() const noexcept
+    void destroyImage(Device& device, Image& image)
     {
-        return m_image.handle();
+        if (image.m_view != VK_NULL_HANDLE) {
+            vkDestroyImageView(device.device(), image.m_view, nullptr);
+        }
+
+        if (image.m_handle != VK_NULL_HANDLE) {
+            vkDestroyImage(device.device(), image.m_handle, nullptr);
+        }
+        device.freeMemory(image.m_memory);
+        image = {};
     }
 
-    VkImageView Image::imageview() const noexcept
-    {
-        return m_imageview.handle();
-    }
-
-    const ImageDescription& Image::description() const noexcept
-    {
-        return m_description;
-    }
-
-    VkImageSubresourceRange Image::fullrange() const noexcept
+    VkImageSubresourceRange fullrange(const Image& image)
     {
         return VkImageSubresourceRange {
-            .aspectMask = m_description.aspect,
+            .aspectMask = image.m_description.aspect,
             .baseMipLevel = 0,
-            .levelCount = m_description.miplevels,
+            .levelCount = image.m_description.miplevels,
             .baseArrayLayer = 0,
-            .layerCount = m_description.arraylayers
+            .layerCount = image.m_description.arraylayers
         };
     }
-
-    std::expected<UniqueImageView, VkResult> Image::createView(VkDevice device, uint32_t basemip, uint32_t mipcount,
-                uint32_t baselayer, uint32_t layercount, VkImageViewType type) const
-    {
-        VkImageViewCreateInfo info {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-            .image = m_image.handle(),
-            .viewType = m_description.viewtype,
-            .format = m_description.format,
-            .components = {
-                .r = VK_COMPONENT_SWIZZLE_IDENTITY,
-                .g = VK_COMPONENT_SWIZZLE_IDENTITY,
-                .b = VK_COMPONENT_SWIZZLE_IDENTITY,
-                .a = VK_COMPONENT_SWIZZLE_IDENTITY,
-            },
-            .subresourceRange = {
-                .aspectMask = m_description.aspect,
-                .baseMipLevel = 0,
-                .levelCount = m_description.miplevels,
-                .baseArrayLayer = 0,
-                .layerCount = m_description.arraylayers
-            }
-        };
-        auto view = createUnique<vkDestroyImageView>(device, vkCreateImageView, info);
-        if (!view) {
-            return std::unexpected(view.error());
-        }
-        return std::move(*view);
-    }
-
 } //namespace Lumos

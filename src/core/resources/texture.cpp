@@ -1,6 +1,5 @@
 #include "texture.h"
 #include <memory>
-#include <utility>
 #include <print>
 #include "resourcemanager.h"
 #include "ktx.h"
@@ -51,6 +50,7 @@ namespace Lumos
     bool Texture::loadResource(ResourceManager& manager)
     {
         Renderer& renderer = manager.renderer();
+        m_device = &renderer.device();
         const std::string filepath = m_filepath.string();
         ktxTexture* texture = nullptr;
         const KTX_error_code ktxresult = ktxTexture_CreateFromNamedFile(filepath.c_str(),
@@ -82,10 +82,11 @@ namespace Lumos
         }
         const uint32_t levels = ktx->numLevels;
         const uint32_t layers = ktx->numLayers;
-        auto stage = renderer.createStagingBuffer(ktxTexture_GetDataSize(ktx.get()), ktxTexture_GetData(ktx.get()));
-        if (!stage) {
+        Buffer staging;
+        if (!renderer.createStagingBuffer(staging, ktxTexture_GetDataSize(ktx.get()), ktxTexture_GetData(ktx.get()))) {
+            destroyBuffer(*m_device, staging);
             ConsoleLogger logger;
-            LS_LOG_VK_ERROR(logger, stage.error());
+            LS_LOG_ERROR(logger, "failed to create staging buffer for texture");
             return false;
         }
         VkImageViewType viewtype = VK_IMAGE_VIEW_TYPE_2D;
@@ -111,22 +112,22 @@ namespace Lumos
             .viewtype = viewtype,
             .flags = static_cast<VkImageCreateFlags>(ktx->isCubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0)
         };
-        auto image = renderer.createImage(desc);
-        if (!image) {
+        Image image;
+        if (!createImage(renderer.device(), image, desc)) {
+            destroyBuffer(*m_device, staging);
             ConsoleLogger logger;
-            LS_LOG_VK_ERROR(logger, image.error());
+            LS_LOG_ERROR(logger, "failed to create image in texture");
             return false;
         }
-
         std::vector<VkDeviceSize> offsets(levels);
         for (uint32_t i = 0; i < levels; ++i) {
             ktx_size_t offset = 0;
             ktxTexture_GetImageOffset(ktx.get(), i, 0, 0, &offset);
             offsets[i] = offset;
         }
-        renderer.transitionImageLayout(*image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        renderer.copyBufferToImage(*stage, *image, levels, offsets);
-        renderer.transitionImageLayout(*image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        renderer.transitionImageLayout(image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        renderer.copyBufferToImage(staging, image, levels, offsets);
+        renderer.transitionImageLayout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
         SamplerDescription samplerdesc {
             .minfilter = FilterMode::Nearest,
@@ -145,7 +146,8 @@ namespace Lumos
             return false;
         }
 
-        m_image = std::move(*image);
+        destroyBuffer(*m_device, staging);
+        m_image = image;
         m_sampler = *sampler;
         m_width = width;
         m_height = height;
@@ -157,6 +159,7 @@ namespace Lumos
 
     bool Texture::unloadResource()
     {
+        destroyImage(*m_device, m_image);
         // Do we need to "unload" anything here?
         // images destructor should be called automatically
         // when textures destructor is called

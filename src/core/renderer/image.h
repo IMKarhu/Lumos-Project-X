@@ -23,32 +23,16 @@ namespace Lumos
         VkMemoryPropertyFlags properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     };
     class Device;
-    class Image
+
+    struct Image
     {
-    public:
-        static std::expected<Image, VkResult> create(Device& device, const ImageDescription& imagedesc);
-
-        Image() = default;
-        Image(Image&& other) noexcept = default;
-        Image& operator=(Image&& other) noexcept = default;
-
-        Image(const Image&) = delete;
-        Image& operator=(const Image&) = delete;
-
-        [[nodiscard]] VkImage image() const noexcept;
-        [[nodiscard]] VkImageView imageview() const noexcept;
-        const ImageDescription& description() const noexcept;
-        VkImageSubresourceRange fullrange() const noexcept;
-
-        std::expected<UniqueImageView, VkResult> createView(VkDevice device, uint32_t basemip, uint32_t mipcount,
-                uint32_t baselayer, uint32_t layercount, VkImageViewType type) const;
-
-    private:
-        Image(DeviceMemory memory, UniqueImage image, UniqueImageView view, ImageDescription description);
-
+        VkImage m_handle = VK_NULL_HANDLE;
+        VkImageView m_view = VK_NULL_HANDLE;
         DeviceMemory m_memory;
-        UniqueImage m_image;
-        UniqueImageView m_imageview;
         ImageDescription m_description;
     };
+    
+    [[nodiscard]] bool createImage(Device& device, Image& image, const ImageDescription& imagedesc);
+    void destroyImage(Device& device, Image& image);
+    VkImageSubresourceRange fullrange(const Image& image);
 } //namespace Lumos

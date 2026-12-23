@@ -514,38 +514,46 @@ namespace Lumos
         return m_memstats;
     }
 
-    std::expected<DeviceMemory, VkResult> Device::allocateMemory(VkDeviceSize size, uint32_t memorytype)
+    bool Device::allocateMemory(DeviceMemory& memory, const VkMemoryRequirements requirements, VkMemoryPropertyFlags properties)
     {
+        const std::optional<u32> memtype = findMemoryType(requirements.memoryTypeBits, properties);
+        if (!memtype) {
+            return VkCheck(VK_ERROR_FEATURE_NOT_PRESENT);
+        }
+
         const VkMemoryAllocateInfo info {
             .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-            .allocationSize = size,
-            .memoryTypeIndex = memorytype
+            .allocationSize = requirements.size,
+            .memoryTypeIndex = *memtype
         };
-        VkDeviceMemory memory = VK_NULL_HANDLE;
-        if (const VkResult result = vkAllocateMemory(m_device, &info, nullptr, &memory);
-                result != VK_SUCCESS) {
-            return std::unexpected(result);
+        if (!VkCheck(vkAllocateMemory(m_device, &info, nullptr, &memory.m_memory))) {
+            return false;
         }
-        auto& type = m_memstats.types[memorytype];
+        memory.m_size = requirements.size;
+        memory.m_type = *memtype;
+
+        auto& type = m_memstats.types[*memtype];
         ++type.count;
-        type.bytes += size;
+        type.bytes += memory.m_size;
         type.peakcount = std::max(type.peakcount, type.count);
         type.peakbytes = std::max(type.peakbytes, type.bytes);
         ++m_memstats.totalcount;
-        m_memstats.totalbytes += size;
+        m_memstats.totalbytes += memory.m_size;
         m_memstats.peaktotalcount = std::max(m_memstats.peaktotalcount, m_memstats.totalcount);
-
-        return DeviceMemory(this, memory, size, memorytype);
+        return true;
     }
 
-    void Device::freeMemory(VkDeviceMemory memory, VkDeviceSize size, uint32_t memorytype)
+    void Device::freeMemory(DeviceMemory& memory)
     {
-        vkFreeMemory(m_device, memory, nullptr);
-        auto& type = m_memstats.types[memorytype];
+        if (memory.m_memory == VK_NULL_HANDLE) {
+            return;
+        }
+        vkFreeMemory(m_device, memory.m_memory, nullptr);
+        auto& type = m_memstats.types[memory.m_type];
         --type.count;
-        type.bytes -= size;
+        type.bytes -= memory.m_size;
         --m_memstats.totalcount;
-        m_memstats.totalbytes -= size;
+        m_memstats.totalbytes -= memory.m_size;
     }
 
     void Device::initMemoryStats()

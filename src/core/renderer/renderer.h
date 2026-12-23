@@ -66,9 +66,10 @@ namespace Lumos
         void setvSync(bool enabled);
         bool vsync() const;
         const DeviceMemoryStats& memoryStats() const;
+        Device& device();
 
-        std::expected<Image, VkResult> createImage(const ImageDescription& desc);
-        std::expected<Buffer, VkResult> createStagingBuffer(VkDeviceSize bufsize, void* data);
+        // std::expected<Image, VkResult> createImage(const ImageDescription& desc);
+        bool createStagingBuffer(Buffer& buffer, VkDeviceSize bufsize, void* data);
         /*
          * gets a sampler from cache if it exists.
          * otherwise creates a sampler, and stores it into a cache
@@ -104,19 +105,19 @@ namespace Lumos
         VkCommandBuffer currentCommandBuffer() const;
         VkCommandBuffer beginSingleTimeCommands();
         void endSingleTimeCommands(VkCommandBuffer cmdbuf);
-        [[nodiscard]] VkResult createCommandPools();
+        [[nodiscard]] bool createCommandPools();
         void createCommandBuffers();
-        [[nodiscard]] VkResult createSyncObjects();
-        [[nodiscard]] VkResult createCameraBuffers();
-        [[nodiscard]] VkResult createCameraSetLayout();
-        [[nodiscard]] VkResult createDescriptorPool();
+        [[nodiscard]] bool createSyncObjects();
+        [[nodiscard]] bool createCameraBuffers();
+        [[nodiscard]] bool createCameraSetLayout();
+        [[nodiscard]] bool createDescriptorPool();
         bool allocateCameraDescriptors();
         void updateCameraSets();
         void recreateSwapchain();
         void createCubeMesh();
         void createCubePipeline();
         void createDebugPipeline();
-        std::expected<Buffer, VkResult> createDeviceLocalBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
+        bool createDeviceLocalBuffer(Buffer& buffer, const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
         void copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size);
         void applyPendingVsync();
         Window& m_window;
@@ -144,14 +145,14 @@ namespace Lumos
         struct FrameData
         {
             VkCommandBuffer cmdbuf = VK_NULL_HANDLE;
-            UniqueSemaphore imageavailablesemaphore;
-            UniqueFence inflightfence;
+            VkSemaphore imageavailablesemaphore;
+            VkFence inflightfence;
             Buffer camerabuffer;
             Buffer meshinstancebuffer;
             Buffer debugvertexbuffer;
         };
         std::vector<FrameData> m_framedata;
-        UniqueCommandPool m_commandpool;
+        VkCommandPool m_commandpool = VK_NULL_HANDLE;
 
         struct CameraUBO
         {
@@ -161,17 +162,17 @@ namespace Lumos
             glm::mat4 invviewproj = glm::mat4(1.0f);
             glm::vec4 position;
         };
-        UniqueDescriptorSetLayout m_camerasetlayout;
-        UniqueDescriptorPool m_descriptorpool;
+        VkDescriptorSetLayout m_camerasetlayout;
+        VkDescriptorPool m_descriptorpool;
         std::vector<VkDescriptorSet> m_camerasets;
-        UniqueDescriptorPool m_bindlesspool;
+        VkDescriptorPool m_bindlesspool;
         u32 m_nexttextureidx = 0;
         std::vector<VkSampler> m_bindlesssamplers;
 
-        UniqueDescriptorSetLayout m_meshinstancesetlayout; // one storage buffer with the per-instance data
+        VkDescriptorSetLayout m_meshinstancesetlayout; // one storage buffer with the per-instance data
         std::vector<VkDescriptorSet> m_meshinstancesets;
 
-        UniqueDescriptorSetLayout m_texturelayout;
+        VkDescriptorSetLayout m_texturelayout;
         VkDescriptorSet m_textureset;
 
         VkFormat m_depthformat = VK_FORMAT_UNDEFINED;
