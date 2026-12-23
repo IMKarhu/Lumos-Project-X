@@ -130,7 +130,7 @@ namespace Lumos
     {
     }
 
-    void LumosEngine::render(Ecs& ecs)
+    void LumosEngine::render(World::Ecs& ecs)
     {
         if (!m_renderer) {
             return;

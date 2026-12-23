@@ -30,10 +30,10 @@ namespace Lumos::Editor
             Benchmark m_benchmark;
 
             void timingStats();
-            void drawHierarchy(Ecs& ecs);
+            void drawHierarchy(World::Ecs& ecs);
             void drawMenuBar();
             void benchmark(IApplication& app);
-            void spawnStressEntities(Ecs& ecs, uint32_t target);
-            void clearStressEntities(Ecs& ecs);
+            void spawnStressEntities(World::Ecs& ecs, uint32_t target);
+            void clearStressEntities(World::Ecs& ecs);
     };
 }

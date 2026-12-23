@@ -250,7 +250,7 @@ namespace Lumos::Editor
         ImGui::End();
     }
 
-    void EditorOverlay::spawnStressEntities(Ecs& ecs, uint32_t target)
+    void EditorOverlay::spawnStressEntities(World::Ecs& ecs, uint32_t target)
     {
         const uint32_t current = m_engine.frameStats().last().instances;
         if (current >= target) {
@@ -274,7 +274,7 @@ namespace Lumos::Editor
         }
     }
 
-    void EditorOverlay::clearStressEntities(Ecs& ecs)
+    void EditorOverlay::clearStressEntities(World::Ecs& ecs)
     {
         for (auto ent : m_stressentities) {
             ecs.queueDestroy(ent);

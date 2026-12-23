@@ -25,7 +25,7 @@ namespace Lumos
         [[nodiscard]] bool initEngine(i32 width, i32 height, const std::string& name, bool validation);
         void run(IApplication& app);
         void update(f64 dt);
-        void render(Ecs& ecs);
+        void render(World::Ecs& ecs);
         void setTimeScale(f64 scale);
         void setFixedRate(f64 hz);
         void setOverlay(Overlay* overlay);

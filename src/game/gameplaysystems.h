@@ -4,32 +4,35 @@
 #include <memory_resource>
 
 
-class Ecs;
 class CollisionGrid;
 namespace Lumos
 {
+    namespace World
+    {
+        class Ecs;
+    }
     class Input;
     class Window;
     class DebugDraw;
 }
 
-glm::vec3 mouseAimPoint(const Ecs& ecs, const Lumos::Input& input, const Lumos::Window& window, float planeheight);
+glm::vec3 mouseAimPoint(const Lumos::World::Ecs& ecs, const Lumos::Input& input, const Lumos::Window& window, float planeheight);
 
-void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt,
+void updatePlayer(Lumos::World::Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt,
         std::pmr::memory_resource* scratch);
-void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt);
-void updateAI(Ecs& ecs, float dt);
-void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
-void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
-void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
-void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt);
-void updateHealth(Ecs& ecs, float dt);
-void updateVisuals(Ecs& ecs);
-void updateCameraFollow(Ecs& ecs, const Lumos::Input& input, float dt);
+void updateProjectiles(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateAI(Lumos::World::Ecs& ecs, float dt);
+void updateNavigation(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
+void updateMeleeAttacks(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
+void updateRangedAttacks(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch);
+void updateKnockback(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt);
+void updateHealth(Lumos::World::Ecs& ecs, float dt);
+void updateVisuals(Lumos::World::Ecs& ecs);
+void updateCameraFollow(Lumos::World::Ecs& ecs, const Lumos::Input& input, float dt);
 
-uint32_t spawnMeleeEnemy(Ecs& ecs, glm::vec3 position);
-uint32_t spawnRangedEnemy(Ecs& ecs, glm::vec3 position);
-size_t enemyCount(const Ecs& ecs);
+uint32_t spawnMeleeEnemy(Lumos::World::Ecs& ecs, glm::vec3 position);
+uint32_t spawnRangedEnemy(Lumos::World::Ecs& ecs, glm::vec3 position);
+size_t enemyCount(const Lumos::World::Ecs& ecs);
 
-void drawHud(Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw);
-void drawCollisionDebug(Ecs& ecs, const CollisionGrid& grid, Lumos::DebugDraw& debugdraw);
+void drawHud(Lumos::World::Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw);
+void drawCollisionDebug(Lumos::World::Ecs& ecs, const CollisionGrid& grid, Lumos::DebugDraw& debugdraw);

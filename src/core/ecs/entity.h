@@ -10,7 +10,7 @@ using Entity = Lumos::u32;
  * But changing to plain array that is indexed by entity ids we cant keep generating new ids and growing array willy nilly.
  * thus 20 first bits are index bits. rest 12 are "generation" bits that will allow us to reuse ids whenever they go stale.
  */
-namespace Lumos::Ecs
+namespace Lumos::World
 {
     constexpr u32 INDEXBITS = 20; // 2 to the power of 20 == around 1m 'live' entities
     constexpr u32 INDEXMASK = (1u << INDEXBITS) - 1;

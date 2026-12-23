@@ -15,13 +15,14 @@ namespace
     }
 }
 
-std::vector<glm::ivec2> findPath(const CollisionGrid& grid, glm::ivec2 start, glm::ivec2 goal, std::pmr::memory_resource* scratch, int maxexpanded)
+uint32_t findPath(const CollisionGrid& grid, glm::ivec2 start, glm::ivec2 goal, std::span<glm::ivec2> out, std::pmr::memory_resource* scratch, int maxexpanded)
 {
     if (grid.isSolid(start) || grid.isSolid(goal)) {
         return {};
     }
     if (start == goal) {
-        return {goal};
+        out[0] = goal;
+        return 1;
     }
 
     const glm::ivec2 mincell = grid.minCell();
@@ -30,9 +31,9 @@ std::vector<glm::ivec2> findPath(const CollisionGrid& grid, glm::ivec2 start, gl
     const auto tocell = [&](int i) { return glm::ivec2(i % size.x + mincell.x, i / size.x + mincell.y); };
 
     const int count = size.x * size.y;
-    std::vector<float> gscore(count, std::numeric_limits<float>::max());
-    std::vector<int> parent(count, -1);
-    std::vector<bool> closed(count, false);
+    std::pmr::vector<float> gscore(count, std::numeric_limits<float>::max(), scratch);
+    std::pmr::vector<int> parent(count, -1, scratch);
+    std::pmr::vector<bool> closed(count, false, scratch);
 
     using Node = std::pair<float, int>;
     std::pmr::vector<Node> storage{scratch};
@@ -57,12 +58,17 @@ std::vector<glm::ivec2> findPath(const CollisionGrid& grid, glm::ivec2 start, gl
         ++expanded;
 
         if (current == goalindex) {
-            std::vector<glm::ivec2> path;
+            uint32_t length = 0;
             for (int i = goalindex; i != startindex; i = parent[i]) {
-                path.push_back(tocell(i));
+                ++length;
             }
-            std::reverse(path.begin(), path.end());
-            return path;
+            const uint32_t kept = std::min<uint32_t>(length, static_cast<uint32_t>(out.size()));
+            uint32_t k = length;
+            for (int i = goalindex; i != startindex; i = parent[i]) {
+                if (--k < kept) {
+                    out[k] = tocell(i);
+                }
+            }
         }
 
         const glm::ivec2 cell = tocell(current);

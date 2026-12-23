@@ -109,7 +109,7 @@ void Application::update(float dt, float alpha)
     }
 }
 
-Ecs& Application::world()
+Lumos::World::Ecs& Application::world()
 {
     return m_ecs;
 }

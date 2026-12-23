@@ -36,12 +36,12 @@ namespace
         return length > 1e-5f ? v / length : fallback;
     }
 
-    float radiusOf(const Ecs& ecs, Entity ent, float fallback)
+    float radiusOf(const Lumos::World::Ecs& ecs, Entity ent, float fallback)
     {
         return ecs.hasComponent<CircleCollider>(ent) ? ecs.getComponent<CircleCollider>(ent).radius : fallback;
     }
 
-    float cameraYaw(const Ecs& ecs)
+    float cameraYaw(const Lumos::World::Ecs& ecs)
     {
         for (auto ent : ecs.view<Lumos::Camera>()) {
             return ecs.getComponent<Lumos::Camera>(ent).yaw;
@@ -49,7 +49,7 @@ namespace
         return 0.0f;
     }
 
-    bool findPlayer(const Ecs& ecs, Entity& player)
+    bool findPlayer(const Lumos::World::Ecs& ecs, Entity& player)
     {
         for (auto ent : ecs.view<PlayerController, Lumos::Transform>()) {
             player = ent;
@@ -58,7 +58,7 @@ namespace
         return false;
     }
 
-    bool isInvulnerable(const Ecs& ecs, Entity ent)
+    bool isInvulnerable(const Lumos::World::Ecs& ecs, Entity ent)
     {
         if (ecs.hasComponent<PlayerController>(ent) && ecs.getComponent<PlayerController>(ent).dashtimer > 0.0f) {
             return true;
@@ -75,7 +75,7 @@ namespace
         bool hostile;
     };
 
-    void spawnBolt(Ecs& ecs, const BoltSpawn& spawn)
+    void spawnBolt(Lumos::World::Ecs& ecs, const BoltSpawn& spawn)
     {
         auto bolt = ecs.createEntity(spawn.hostile ? "enemybolt" : "firebolt");
         Lumos::Transform transform;
@@ -94,7 +94,7 @@ namespace
         }
     }
 
-    void damage(Ecs& ecs, Entity target, float amount, glm::vec3 knockback)
+    void damage(Lumos::World::Ecs& ecs, Entity target, float amount, glm::vec3 knockback)
     {
         if (!ecs.hasComponent<Health>(target) || isInvulnerable(ecs, target)) {
             return;
@@ -110,7 +110,7 @@ namespace
         }
     }
 
-    void setTelegraph(Ecs& ecs, Entity ent, float amount)
+    void setTelegraph(Lumos::World::Ecs& ecs, Entity ent, float amount)
     {
         if (ecs.hasComponent<Telegraph>(ent)) {
             ecs.getComponent<Telegraph>(ent).amount = amount;
@@ -125,7 +125,7 @@ namespace
         float radius = 0.3f;
     };
 
-    PlayerInfo playerInfo(const Ecs& ecs)
+    PlayerInfo playerInfo(const Lumos::World::Ecs& ecs)
     {
         PlayerInfo info;
         info.exists = findPlayer(ecs, info.entity);
@@ -137,7 +137,7 @@ namespace
     }
 }
 
-glm::vec3 mouseAimPoint(const Ecs& ecs, const Lumos::Input& input, const Lumos::Window& window, float planeheight)
+glm::vec3 mouseAimPoint(const Lumos::World::Ecs& ecs, const Lumos::Input& input, const Lumos::Window& window, float planeheight)
 {
     Lumos::CameraData cameradata;
     bool hascamera = false;
@@ -183,7 +183,7 @@ glm::vec3 mouseAimPoint(const Ecs& ecs, const Lumos::Input& input, const Lumos::
     return origin + direction * t;
 }
 
-void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt,
+void updatePlayer(Lumos::World::Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid, glm::vec3 aimpoint, float dt,
         std::pmr::memory_resource* scratch)
 {
     std::pmr::vector<BoltSpawn> spawns{scratch};
@@ -256,7 +256,7 @@ void updatePlayer(Ecs& ecs, const Lumos::Input& input, const CollisionGrid& grid
     }
 }
 
-void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
+void updateProjectiles(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt)
 {
     const PlayerInfo player = playerInfo(ecs);
 
@@ -295,7 +295,7 @@ void updateProjectiles(Ecs& ecs, const CollisionGrid& grid, float dt)
     }
 }
 
-void updateAI(Ecs& ecs, float dt)
+void updateAI(Lumos::World::Ecs& ecs, float dt)
 {
     const PlayerInfo player = playerInfo(ecs);
 
@@ -343,11 +343,11 @@ void updateAI(Ecs& ecs, float dt)
     }
 }
 
-void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
+void updateNavigation(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
 {
     for (auto [ent, navigator, transform] : ecs.each<AINavigator, Lumos::Transform>()) {
         if (!navigator.hasdestination) {
-            navigator.path.clear();
+            navigator.pathlength = 0;
             navigator.pathindex = 0;
             navigator.repathtimer = 0.0f;
             continue;
@@ -356,7 +356,8 @@ void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::m
         navigator.repathtimer -= dt;
         if (navigator.repathtimer <= 0.0f) {
             navigator.repathtimer = navigator.repathinterval;
-            navigator.path = findPath(grid, grid.cellAt(transform.position), grid.cellAt(navigator.destination), scratch);
+            navigator.pathlength = findPath(grid, grid.cellAt(transform.position), grid.cellAt(navigator.destination),
+                                      navigator.path, scratch);
             navigator.pathindex = 0;
         }
 
@@ -380,7 +381,7 @@ void updateNavigation(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::m
     }
 }
 
-void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
+void updateMeleeAttacks(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
 {
     const PlayerInfo player = playerInfo(ecs);
     struct Hit { glm::vec3 knockback; float amount; };
@@ -439,7 +440,7 @@ void updateMeleeAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr:
     }
 }
 
-void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
+void updateRangedAttacks(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr::memory_resource* scratch)
 {
     const PlayerInfo player = playerInfo(ecs);
     std::pmr::vector<BoltSpawn> spawns{scratch};
@@ -478,7 +479,7 @@ void updateRangedAttacks(Ecs& ecs, const CollisionGrid& grid, float dt, std::pmr
     }
 }
 
-void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt)
+void updateKnockback(Lumos::World::Ecs& ecs, const CollisionGrid& grid, float dt)
 {
     for (auto [ent, knockback, transform] : ecs.each<Knockback, Lumos::Transform>()) {
         if (glm::dot(knockback.velocity, knockback.velocity) > 1e-6f) {
@@ -488,7 +489,7 @@ void updateKnockback(Ecs& ecs, const CollisionGrid& grid, float dt)
     }
 }
 
-void updateHealth(Ecs& ecs, float dt)
+void updateHealth(Lumos::World::Ecs& ecs, float dt)
 {
     for (auto [ent, health] : ecs.each<Health>()) {
         health.invulnerabletimer = std::max(0.0f, health.invulnerabletimer - dt);
@@ -514,7 +515,7 @@ void updateHealth(Ecs& ecs, float dt)
     }
 }
 
-void updateVisuals(Ecs& ecs)
+void updateVisuals(Lumos::World::Ecs& ecs)
 {
     const glm::vec4 white{1.0f};
     const glm::vec4 telegraphcolor{1.0f, 0.85f, 0.5f, 1.0f};
@@ -540,7 +541,7 @@ void updateVisuals(Ecs& ecs)
     }
 }
 
-void updateCameraFollow(Ecs& ecs, const Lumos::Input& input, float dt)
+void updateCameraFollow(Lumos::World::Ecs& ecs, const Lumos::Input& input, float dt)
 {
     const PlayerInfo player = playerInfo(ecs);
 
@@ -561,7 +562,7 @@ void updateCameraFollow(Ecs& ecs, const Lumos::Input& input, float dt)
 
 namespace
 {
-    Entity spawnEnemyBase(Ecs& ecs, const char* name, glm::vec3 position, glm::vec3 scale, glm::vec4 color, float maxhealth)
+    Entity spawnEnemyBase(Lumos::World::Ecs& ecs, const char* name, glm::vec3 position, glm::vec3 scale, glm::vec4 color, float maxhealth)
     {
         auto enemy = ecs.createEntity(name);
         Lumos::Transform transform;
@@ -578,7 +579,7 @@ namespace
     }
 }
 
-uint32_t spawnMeleeEnemy(Ecs& ecs, glm::vec3 position)
+uint32_t spawnMeleeEnemy(Lumos::World::Ecs& ecs, glm::vec3 position)
 {
     auto enemy = spawnEnemyBase(ecs, "meleeenemy", position, {0.7f, 0.9f, 0.7f}, {0.65f, 0.15f, 0.15f, 1.0f}, 3.0f);
     ecs.addComponent(enemy, AI{});
@@ -587,7 +588,7 @@ uint32_t spawnMeleeEnemy(Ecs& ecs, glm::vec3 position)
     return enemy;
 }
 
-uint32_t spawnRangedEnemy(Ecs& ecs, glm::vec3 position)
+uint32_t spawnRangedEnemy(Lumos::World::Ecs& ecs, glm::vec3 position)
 {
     auto enemy = spawnEnemyBase(ecs, "rangedenemy", position, {0.6f, 1.1f, 0.6f}, {0.25f, 0.2f, 0.6f, 1.0f}, 2.0f);
     AI ai;
@@ -600,7 +601,7 @@ uint32_t spawnRangedEnemy(Ecs& ecs, glm::vec3 position)
     return enemy;
 }
 
-size_t enemyCount(const Ecs& ecs)
+size_t enemyCount(const Lumos::World::Ecs& ecs)
 {
     size_t count = 0;
     for ([[maybe_unused]] auto ent : ecs.view<AI>()) {
@@ -609,7 +610,7 @@ size_t enemyCount(const Ecs& ecs)
     return count;
 }
 
-void drawHud(Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw)
+void drawHud(Lumos::World::Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw)
 {
     debugdraw.circle({aimpoint.x, 0.02f, aimpoint.z}, 0.25f, {1.0f, 0.7f, 0.3f}, 16);
 
@@ -636,7 +637,7 @@ void drawHud(Ecs& ecs, glm::vec3 aimpoint, Lumos::DebugDraw& debugdraw)
     }
 }
 
-void drawCollisionDebug(Ecs& ecs, const CollisionGrid& grid, Lumos::DebugDraw& debugdraw)
+void drawCollisionDebug(Lumos::World::Ecs& ecs, const CollisionGrid& grid, Lumos::DebugDraw& debugdraw)
 {
     const glm::vec3 wallcolor{1.0f, 0.35f, 0.3f};
     const glm::vec3 collidercolor{0.3f, 1.0f, 0.4f};

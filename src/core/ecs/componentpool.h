@@ -1,92 +1,98 @@
 #pragma once
-#include <vector>
-#include <cstdio>
-#include <print>
-#include <unordered_map>
-#include <vector>
+#include "types.h"
+#include "entity.h"
+#include "memory/arena.h"
+#include <algorithm>
 #include <span>
+#include <atomic>
+#include <cassert>
 
-using Entity = uint32_t;
-
-namespace ECS {
-
+namespace Lumos::World
+{
     class IComponentPool
     {
-        public:
-            virtual ~IComponentPool() = default;
-            virtual size_t size() const = 0;
-            virtual Entity getEntity(size_t index) = 0;
-            virtual void removeEntity(Entity ent) = 0;
-            virtual std::span<const Entity> entities() const = 0;
-        private:
+    public:
+        virtual u32 size() const = 0;
+        virtual void removeEntity(Entity ent) = 0;
+        virtual std::span<const Entity> entities() const = 0;
+    protected:
+        ~IComponentPool() = default;
     };
 
     template<typename T>
     class ComponentPool final : public IComponentPool
     {
-        public:
-            ComponentPool() {}
+        static_assert(std::is_trivially_copyable_v<T>, "Components live in an arena and are copied on remove");
+    public:
+        ComponentPool(Allocators::Arena& arena, u32 maxentities)
+            : m_entityindex(arena.array<u32>(maxentities))
+            , m_entities(arena.array<u32>(maxentities))
+            , m_components(arena.array<T>(maxentities))
+        {
+            if (m_entityindex.empty() || m_entities.empty() || m_components.empty()) {
+                throw std::bad_alloc();
+            }
+            std::ranges::fill(m_entityindex, NONE);
+        }
 
-            size_t size() const override {
-                return m_components.size();
+        u32 size() const override {
+            return m_count;
+        }
+
+        std::span<const Entity> entities() const override {
+            return m_entities;
+        }
+
+        bool has(Entity ent) const {
+            u32 idx = m_entityindex[indexOfEntity(ent)];
+            return idx != NONE && m_entities[idx] == ent;
+        }
+
+        T& get(Entity ent) {
+            assert(has(ent));
+            return m_components[m_entityindex[indexOfEntity(ent)]];
+        }
+
+        void add(Entity ent, const T& component) {
+            if (has(ent)) {
+                return;
             }
 
-            inline void add(Entity ent, const T& component) {
-                if(has(ent)) {
-                    std::println("Component is already added");
-                    return;
-                }
+            m_entityindex[indexOfEntity(ent)] = m_count;
+            m_entities[m_count] = ent;
+            m_components[m_count] = component;
+            ++m_count;
+        }
 
-                size_t size = m_components.size();
-                m_entityToIndex[ent] = size;
-                m_entities.push_back(ent);
-                m_components.push_back(component);
+        void remove(Entity ent) {
+            if (!has(ent)) {
+                return;
             }
+            const u32 idx = m_entityindex[indexOfEntity(ent)];
+            const u32 last = --m_count;
+            m_entities[idx] = m_entities[last];
+            m_components[idx] = m_components[last];
+            m_entityindex[indexOfEntity(m_entities[idx])] = idx;
+            m_entityindex[indexOfEntity(ent)] = NONE;
+        }
 
-            inline void remove(Entity ent) {
-                auto it = m_entityToIndex.find(ent);
-                if(it == m_entityToIndex.end()) {
-                    return;
-                }
-                size_t index = it->second;
-                size_t last = m_components.size() - 1;
-                Entity lastEnt = m_entities.at(last);
+        void removeEntity(Entity ent) override {
+            remove(ent);
+        }
 
-                if (index != last) {
-                    m_components[index] = std::move(m_components.at(last));
-                    m_entities[index] = lastEnt;
-                    m_entityToIndex[lastEnt] = index;
-                }
-
-
-                m_components.pop_back();
-                m_entities.pop_back();
-                m_entityToIndex.erase(ent);
-            }
-
-            void removeEntity(Entity ent) override {
-                remove(ent);
-            }
-
-            inline bool has(Entity ent) const {
-                return m_entityToIndex.contains(ent);
-            }
-
-            inline T& get(Entity ent) {
-                return m_components[m_entityToIndex.at(ent)];
-            }
-
-            inline Entity getEntity(size_t index) override {
-                return m_entities.at(index);
-            }
-
-            std::span<const Entity> entities() const override {
-                return m_entities;
-            }
-
-        private:
-            std::vector<T> m_components;
-            std::vector<Entity> m_entities;
-            std::unordered_map<Entity, size_t> m_entityToIndex;
+    private:
+        static constexpr u32 NONE = ~0u;
+        std::span<u32> m_entityindex;
+        std::span<Entity> m_entities;
+        std::span<T> m_components;
+        u32 m_count = 0;
     };
+
+    inline std::atomic<u32> g_componenttypecount{0};
+
+    template<typename T>
+    u32 componentId() {
+        static const u32 id = g_componenttypecount.fetch_add(1);
+        return id;
+    }
 }

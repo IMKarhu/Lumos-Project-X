@@ -15,11 +15,11 @@ public:
     void init();
     void fixedUpdate(float dt) override;
     void update(float dt, float alpha) override;
-    Ecs& world() override;
+    Lumos::World::Ecs& world() override;
 
 private:
     Lumos::LumosEngine& m_engine;
-    Ecs m_ecs;
+    Lumos::World::Ecs m_ecs;
     static constexpr int s_platformhalfsize = 40;
     CollisionGrid m_collisiongrid{{-s_platformhalfsize, -s_platformhalfsize},
                                   {2 * s_platformhalfsize + 1, 2 * s_platformhalfsize + 1}};

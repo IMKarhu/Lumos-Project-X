@@ -1,6 +1,6 @@
 #pragma once
 #include <glm/glm.hpp>
-#include <vector>
+#include <array>
 
 struct PlayerController
 {
@@ -85,10 +85,12 @@ enum class AIState
 
 struct AINavigator
 {
+    static constexpr uint32_t MAXPATH = 64;
     float speed = 3.2f;
     glm::vec3 destination{0.0f};
     bool hasdestination = false;
-    std::vector<glm::ivec2> path;
+    std::array<glm::ivec2, MAXPATH> path{};
+    uint32_t pathlength = 0;
     size_t pathindex = 0;
     float repathtimer = 0.0f;
     float repathinterval = 0.4f;
