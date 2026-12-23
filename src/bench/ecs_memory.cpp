@@ -1,140 +1,82 @@
 #include "ecs/ecs.h"
+#include "memory/heapcounter.h"
 
-#include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <new>
 #include <print>
 #include <random>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <psapi.h>
+
 /*
  * ECS memory footprint.
- * Replaces the global operator new/delete with a counting version, so every heap
- * allocation the ECS makes (pools, unordered_maps, vectors, name strings) is tracked.
- * Lives in its own executable so the counting doesn't affect ecs_bench timings.
+ * The ECS allocates from its own arena, not from the heap, so this measures the memory the
+ * process has committed (Windows only). Every array has room for maxentities from the start:
+ * memory is taken when the Ecs is created and when a component type is first added, and
+ * the number of entities alive doesn't change it.
+ * heapcount.cpp (the game's counting operator new) is linked in; "heap allocs" should be 0.
  * Run: ecs_memory [--csv]
  */
 
 namespace
 {
-    // a 16 byte header in front of every allocation stores its size, which keeps
-    // the returned pointer aligned to alignof(std::max_align_t)
-    constexpr size_t headersize = 16;
-    static_assert(headersize >= alignof(std::max_align_t));
+    using Lumos::u64;
+    using Lumos::World::Ecs;
 
-    size_t g_livebytes = 0;
-    size_t g_peakbytes = 0;
-    size_t g_liveallocs = 0;
-    size_t g_totalallocs = 0;
-
-    void* countedAlloc(size_t size)
-    {
-        auto* raw = static_cast<unsigned char*>(std::malloc(size + headersize));
-        if (!raw) {
-            return nullptr;
-        }
-        *reinterpret_cast<size_t*>(raw) = size;
-        g_livebytes += size;
-        g_peakbytes = std::max(g_peakbytes, g_livebytes);
-        ++g_liveallocs;
-        ++g_totalallocs;
-        return raw + headersize;
-    }
-
-    void countedFree(void* ptr)
-    {
-        if (!ptr) {
-            return;
-        }
-        auto* raw = static_cast<unsigned char*>(ptr) - headersize;
-        g_livebytes -= *reinterpret_cast<size_t*>(raw);
-        --g_liveallocs;
-        std::free(raw);
-    }
-}
-
-void* operator new(size_t size)
-{
-    if (void* ptr = countedAlloc(size)) {
-        return ptr;
-    }
-    throw std::bad_alloc{};
-}
-void* operator new[](size_t size) { return operator new(size); }
-void* operator new(size_t size, const std::nothrow_t&) noexcept { return countedAlloc(size); }
-void* operator new[](size_t size, const std::nothrow_t&) noexcept { return countedAlloc(size); }
-void operator delete(void* ptr) noexcept { countedFree(ptr); }
-void operator delete[](void* ptr) noexcept { countedFree(ptr); }
-void operator delete(void* ptr, size_t) noexcept { countedFree(ptr); }
-void operator delete[](void* ptr, size_t) noexcept { countedFree(ptr); }
-void operator delete(void* ptr, const std::nothrow_t&) noexcept { countedFree(ptr); }
-void operator delete[](void* ptr, const std::nothrow_t&) noexcept { countedFree(ptr); }
-
-namespace
-{
     struct Pos { glm::vec3 value{0.0f}; };
     struct Vel { glm::vec3 value{1.0f}; };
     struct Hp  { float value = 100.0f; };
     struct Tag { float value = 0.5f; };
     struct Fat { glm::vec4 a{1.0f}; glm::vec4 b{0.0f}; glm::vec4 c{0.0f}; glm::vec4 d{0.0f}; };
 
-    constexpr std::array sizes{size_t{1'000}, size_t{10'000}, size_t{100'000}, size_t{1'000'000}};
+    constexpr std::array sizes{size_t{1'000}, size_t{10'000}, size_t{65'536}, size_t{1'000'000}};
     bool g_csv = false;
 
     struct Snapshot
     {
-        size_t bytes;
-        size_t allocs;
+        size_t bytes;    // committed by the process
+        u64 heapallocs;  // made so far through operator new
     };
 
     Snapshot snapshot()
     {
-        return {g_livebytes, g_liveallocs};
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        counters.cb = sizeof(counters);
+        if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters))) {
+            std::println(stderr, "GetProcessMemoryInfo failed");
+            std::exit(1);
+        }
+        return {counters.PrivateUsage, Lumos::Allocators::g_heapallocs.load()};
     }
 
-    void resetPeak()
-    {
-        g_peakbytes = g_livebytes;
-    }
-
-    /*
-     * One result row. "count" is what the bytes are divided by: entities, or components added.
-     * payload = bytes the component data itself needs (sizeof * count), the rest is overhead.
-     */
-    void row(std::string_view name, size_t entities, size_t count, Snapshot before, Snapshot after,
-             size_t payloadpercount, size_t peakbytes)
+    // payload = bytes the data itself needs per entity, the rest is the sparse set's arrays
+    void row(std::string_view name, size_t maxentities, Snapshot before, Snapshot after, size_t payload)
     {
         const double bytes = static_cast<double>(after.bytes) - static_cast<double>(before.bytes);
-        const double allocs = static_cast<double>(after.allocs) - static_cast<double>(before.allocs);
-        const double perunit = bytes / static_cast<double>(count);
-        const double overhead = payloadpercount > 0 ? perunit / static_cast<double>(payloadpercount) : 0.0;
-        const double peakperunit = (static_cast<double>(peakbytes) - static_cast<double>(before.bytes)) / static_cast<double>(count);
+        const double perentity = bytes / static_cast<double>(maxentities);
+        const u64 heapallocs = after.heapallocs - before.heapallocs;
         if (g_csv) {
-            std::println("\"{}\",{},{},{:.0f},{:.2f},{:.2f},{},{:.2f}",
-                         name, entities, count, bytes, perunit, allocs / static_cast<double>(count),
-                         payloadpercount, peakperunit);
+            std::println("\"{}\",{},{:.0f},{:.2f},{},{}", name, maxentities, bytes, perentity, payload, heapallocs);
             return;
         }
-        std::string ratio = payloadpercount > 0 ? std::format("{:.1f}x", overhead) : "-";
-        std::println("{:<40} {:>9} {:>12.2f} {:>10.1f} {:>10.2f} {:>8} {:>8} {:>10.1f}",
-                     name, entities, bytes / (1024.0 * 1024.0), perunit,
-                     allocs / static_cast<double>(count),
-                     payloadpercount > 0 ? std::to_string(payloadpercount) : "-", ratio, peakperunit);
+        std::println("{:<40} {:>12} {:>14.2f} {:>10.1f} {:>8} {:>12}",
+                     name, maxentities, bytes / (1024.0 * 1024.0), perentity, payload, heapallocs);
     }
 
     void header()
     {
         if (g_csv) {
-            std::println("scenario,entities,count,bytes,bytes_per_unit,allocs_per_unit,payload_bytes_per_unit,peak_bytes_per_unit");
+            std::println("scenario,maxentities,bytes,bytes_per_entity,payload_bytes_per_entity,heap_allocs");
             return;
         }
-        std::println("{:<40} {:>9} {:>12} {:>10} {:>10} {:>8} {:>8} {:>10}",
-                     "scenario (bytes per unit)", "entities", "live MiB", "B/unit", "allocs/u",
-                     "payload", "vs data", "peak B/u");
-        std::println("{}", std::string(114, '-'));
+        std::println("{:<40} {:>12} {:>14} {:>10} {:>8} {:>12}",
+                     "scenario", "maxentities", "committed MiB", "B/entity", "payload", "heap allocs");
+        std::println("{}", std::string(101, '-'));
     }
 
     template<typename T>
@@ -147,72 +89,49 @@ namespace
 
     void measure(size_t n)
     {
-        std::vector<Entity> entities;
-        entities.reserve(n); // allocated before the snapshots, not counted below
-        std::vector<Entity> victims(n);
-
+        std::vector<Entity> entities(n); // allocated before the snapshots, not counted below
         {
-            // entity creation with the default name (fits in the std::string small buffer)
-            Ecs ecs;
-            resetPeak();
-            const Snapshot empty = snapshot();
-            for (size_t i = 0; i < n; ++i) {
-                entities.push_back(ecs.createEntity());
+            const Snapshot start = snapshot();
+            Ecs ecs{static_cast<Lumos::u32>(n)};
+            const Snapshot constructed = snapshot();
+            row("empty Ecs", n, start, constructed, 0);
+
+            for (Entity& ent : entities) {
+                ent = ecs.createEntity("a name longer than the small string buffer");
             }
             const Snapshot created = snapshot();
-            row("createEntity (short name)", n, n, empty, created, 0, g_peakbytes);
+            row("+ createEntity (Id pool)", n, constructed, created, sizeof(Lumos::Id));
 
-            // one component pool each, measured as the change in live bytes
-            resetPeak();
             addToAll<Pos>(ecs, entities);
             const Snapshot withpos = snapshot();
-            row("+ Pos on all (12 B)", n, n, created, withpos, sizeof(Pos), g_peakbytes);
+            row("+ Pos on all", n, created, withpos, sizeof(Pos));
 
-            resetPeak();
             addToAll<Fat>(ecs, entities);
             const Snapshot withfat = snapshot();
-            row("+ Fat on all (64 B)", n, n, withpos, withfat, sizeof(Fat), g_peakbytes);
+            row("+ Fat on all", n, withpos, withfat, sizeof(Fat));
 
-            resetPeak();
-            const size_t tagged = n / 10;
-            for (size_t i = 0; i < tagged; ++i) {
-                ecs.addComponent(entities[i * 10], Tag{});
+            for (size_t i = 0; i < n; i += 10) {
+                ecs.addComponent(entities[i], Tag{});
             }
             const Snapshot withtag = snapshot();
-            row("+ Tag on 10% (4 B)", n, tagged, withfat, withtag, sizeof(Tag), g_peakbytes);
+            row("+ Tag on 10% (costs the same as on all)", n, withfat, withtag, sizeof(Tag));
+            row("world total (Id,Pos,Fat,Tag)", n, start, withtag,
+                sizeof(Lumos::Id) + sizeof(Pos) + sizeof(Fat) + sizeof(Tag));
 
-            // destroy half: how much of the memory is given back?
-            std::ranges::copy(entities, victims.begin());
-            std::mt19937 rng{42};
-            std::ranges::shuffle(victims, rng);
-            const size_t half = n / 2;
-            resetPeak();
-            if (n <= 100'000) { // destroyEntity is O(n) per call, 1M would take minutes
-                for (size_t i = 0; i < half; ++i) {
-                    ecs.destroyEntity(victims[i]);
-                }
-                const Snapshot afterdestroy = snapshot();
-                // both rows per original entity, so they can be compared directly
-                row("world total (Id,Pos,Fat,10% Tag)", n, n, empty, withtag, 0, g_peakbytes);
-                row("  same world after destroying 50%", n, n, empty, afterdestroy, 0, g_peakbytes);
+            for (size_t i = 0; i < n; i += 2) {
+                ecs.destroyEntity(entities[i]);
             }
-            entities.clear();
-        }
-        {
-            // names longer than the small string buffer allocate on the heap
-            Ecs ecs;
-            resetPeak();
-            const Snapshot empty = snapshot();
-            for (size_t i = 0; i < n; ++i) {
-                ecs.createEntity("melee_enemy_long_name");
+            for (size_t i = 0; i < n; i += 2) {
+                const Entity ent = ecs.createEntity();
+                ecs.addComponent(ent, Pos{});
+                ecs.addComponent(ent, Fat{});
             }
-            row("createEntity (21 char name)", n, n, empty, snapshot(), 0, g_peakbytes);
+            row("  change after replacing 50%", n, withtag, snapshot(), 0);
         }
         {
             // game-like world: Pos, Vel, Hp on everything, Tag on 30%
-            Ecs ecs;
-            resetPeak();
-            const Snapshot empty = snapshot();
+            const Snapshot start = snapshot();
+            Ecs ecs{static_cast<Lumos::u32>(n)};
             std::mt19937 rng{7};
             std::bernoulli_distribution hastag{0.3};
             for (size_t i = 0; i < n; ++i) {
@@ -224,8 +143,8 @@ namespace
                     ecs.addComponent(ent, Tag{});
                 }
             }
-            // component data: 12 + 12 + 4 + 0.3 * 4 = ~29.2 B per entity
-            row("game-like world (Pos,Vel,Hp,30% Tag)", n, n, empty, snapshot(), 29, g_peakbytes);
+            row("game-like world (Id,Pos,Vel,Hp,30% Tag)", n, start, snapshot(),
+                sizeof(Lumos::Id) + sizeof(Pos) + sizeof(Vel) + sizeof(Hp) + sizeof(Tag));
         }
     }
 }
@@ -241,11 +160,8 @@ int main(int argc, char** argv)
         }
     }
     if (!g_csv) {
-        std::println("sizeof(Ecs) = {} B, sizeof(Lumos::Id) = {} B, sizeof(std::string) = {} B",
-                     sizeof(Ecs), sizeof(Lumos::Id), sizeof(std::string));
-        std::println("B/unit = live heap bytes per entity (or per component added); "
-                     "'vs data' = B/unit divided by the component's own size;\n"
-                     "peak = highest live heap during the step (vector growth), per unit\n");
+        std::println("sizeof(Ecs) = {} B, sizeof(Lumos::Id) = {} B", sizeof(Ecs), sizeof(Lumos::Id));
+        std::println("B/entity = committed bytes divided by maxentities, payload = sizeof the components\n");
     }
     header();
     for (size_t n : sizes) {

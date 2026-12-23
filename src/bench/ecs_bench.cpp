@@ -12,6 +12,8 @@
  */
 namespace
 {
+    using Lumos::World::Ecs;
+
     struct Pos { glm::vec3 value{0.0f}; };
     struct Vel { glm::vec3 value{1.0f, 0.5f, 0.25f}; };
     struct Hp  { float value = 100.0f; };
@@ -21,11 +23,20 @@ namespace
 
     constexpr float dt = 1.0f / 60.0f;
     constexpr std::array sizes{size_t{1'000}, size_t{10'000}, size_t{100'000}, size_t{1'000'000}};
-    // the destroy and isAlive paths are O(n) per call; above this the runs take too long
-    constexpr size_t quadraticcap = 50'000;
+
+    // An Ecs allocates its arrays for maxentities up front, and a pool's when it is registered.
+    // Both happen in setup, so the timings are the cost per call.
+    Ecs makeEcs(size_t maxentities)
+    {
+        Ecs ecs{static_cast<Lumos::u32>(maxentities)};
+        ecs.registerComponentPool<Lumos::Id>();
+        return ecs;
+    }
 
     struct World
     {
+        explicit World(size_t maxentities) : ecs(makeEcs(maxentities)) {}
+
         Ecs ecs;
         std::vector<Entity> entities;
     };
@@ -39,7 +50,7 @@ namespace
 
     World createEntities(size_t n)
     {
-        World world;
+        World world{n};
         world.entities.reserve(n);
         for (size_t i = 0; i < n; ++i) {
             world.entities.push_back(world.ecs.createEntity());
@@ -98,7 +109,7 @@ namespace
     void benchCreation(size_t n)
     {
         bench::run("create entity", n, n,
-            [] { return Ecs{}; },
+            [n] { return makeEcs(n); },
             [n](Ecs& ecs) {
                 for (size_t i = 0; i < n; ++i) {
                     ecs.createEntity();
@@ -106,7 +117,13 @@ namespace
             });
 
         bench::run("addComponent x3", n, n * 3,
-            [n] { return createEntities(n); },
+            [n] {
+                World world = createEntities(n);
+                world.ecs.registerComponentPool<Pos>();
+                world.ecs.registerComponentPool<Vel>();
+                world.ecs.registerComponentPool<Hp>();
+                return world;
+            },
             [](World& world) {
                 for (Entity ent : world.entities) {
                     world.ecs.addComponent(ent, Pos{});
@@ -174,17 +191,13 @@ namespace
             bench::doNotOptimize(count);
         });
 
-        if (n <= quadraticcap) {
-            // isAlive is a linear search, so cap the number of queries
-            const size_t queries = std::min<size_t>(n, 10'000);
-            bench::runShared("isAlive random", n, queries, world, [&randomorder, queries](World& w) {
-                size_t count = 0;
-                for (size_t i = 0; i < queries; ++i) {
-                    count += w.ecs.isAlive(randomorder[i]);
-                }
-                bench::doNotOptimize(count);
-            });
-        }
+        bench::runShared("isAlive random", n, n, world, [&randomorder](World& w) {
+            size_t count = 0;
+            for (Entity ent : randomorder) {
+                count += w.ecs.isAlive(ent);
+            }
+            bench::doNotOptimize(count);
+        });
     }
 
     void benchPartialOverlap(size_t n)
@@ -217,9 +230,6 @@ namespace
                 }
             });
 
-        if (n > quadraticcap) {
-            return;
-        }
         const size_t count = n / 10;
         // a fresh Ecs hands out ids 0..n-1, so the victims can be picked outside the timed region
         std::vector<Entity> ids(n);

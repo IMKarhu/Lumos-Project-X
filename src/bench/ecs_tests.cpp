@@ -1,17 +1,25 @@
 #include "ecs/ecs.h"
+#include "memory/heapcounter.h"
 
 #include <algorithm>
 #include <print>
 #include <set>
+#include <string>
+#include <utility>
 #include <vector>
 
 /*
  * Correctness tests for the ECS, meant as a safety net while optimizing it.
  * They only use the public Ecs API, so they should keep passing after internal rewrites.
+ * heapcount.cpp (the game's counting operator new) is linked in, to check that the ECS never uses the heap.
  * Run: ecs_tests (exit code 0 = all passed), or ctest in the build directory.
  */
 namespace
 {
+    using Lumos::u32;
+    using Lumos::u64;
+    using namespace Lumos::World;
+
     int g_failures = 0;
     int g_checks = 0;
 
@@ -47,6 +55,27 @@ namespace
             result.insert(ent);
         }
         return result;
+    }
+
+    // the sets above hide an entity that is visited twice, so count the visits as well
+    template<typename... Components>
+    size_t eachCount(const Ecs& ecs)
+    {
+        size_t count = 0;
+        for ([[maybe_unused]] auto&& tuple : ecs.each<Components...>()) {
+            ++count;
+        }
+        return count;
+    }
+
+    template<typename... Components>
+    size_t viewCount(const Ecs& ecs)
+    {
+        size_t count = 0;
+        for ([[maybe_unused]] Entity ent : ecs.view<Components...>()) {
+            ++count;
+        }
+        return count;
     }
 
     void testCreateAndId()
@@ -197,6 +226,203 @@ namespace
         CHECK(ecs.getNumOfAllEntities() == 10);
     }
 
+    void testNameIsTruncated()
+    {
+        Ecs ecs;
+        const std::string longname(100, 'x');
+        const Entity ent = ecs.createEntity(longname);
+        const Lumos::Name& name = ecs.getComponent<Lumos::Id>(ent).name;
+        CHECK(name == std::string_view(longname).substr(0, Lumos::Name::CAPACITY));
+        CHECK(name.c_str()[Lumos::Name::CAPACITY] == '\0');
+    }
+
+    void testEachVisitsOnce()
+    {
+        Ecs ecs;
+        std::vector<Entity> ents;
+        for (int i = 0; i < 10; ++i) {
+            ents.push_back(ecs.createEntity());
+            ecs.addComponent(ents.back(), Pos{});
+            if (i < 4) {
+                ecs.addComponent(ents.back(), Vel{});
+            }
+        }
+        CHECK(viewCount<Pos>(ecs) == 10);
+        CHECK(eachCount<Pos>(ecs) == 10);
+        CHECK((eachCount<Pos, Vel>(ecs) == 4));
+
+        ecs.removeComponent<Pos>(ents[0]);
+        ecs.destroyEntity(ents[1]);
+        CHECK(viewCount<Pos>(ecs) == 8);
+        CHECK(eachCount<Pos>(ecs) == 8);
+        CHECK((eachCount<Pos, Vel>(ecs) == 2));
+
+        for (Entity ent : ents) {
+            ecs.destroyEntity(ent);
+        }
+        CHECK(eachCount<Pos>(ecs) == 0); // the pool exists but is empty
+    }
+
+    void testEntityPacking()
+    {
+        const Entity ent = makeEntity(5, 3);
+        CHECK(indexOfEntity(ent) == 5);
+        CHECK(generationOfEntity(ent) == 3);
+        const Entity largest = makeEntity(INDEXMASK - 1, GENERATIONMASK);
+        CHECK(indexOfEntity(largest) == INDEXMASK - 1);
+        CHECK(generationOfEntity(largest) == GENERATIONMASK);
+        CHECK(largest != NULLENTITY);
+        CHECK(makeEntity(7, 0) == 7); // a fresh Ecs hands out 0, 1, 2...
+    }
+
+    void testStaleHandle()
+    {
+        Ecs ecs;
+        const Entity old = ecs.createEntity("old");
+        ecs.addComponent(old, Pos{1.0f});
+        ecs.addComponent(old, Vel{1.0f});
+        ecs.destroyEntity(old);
+
+        const Entity reused = ecs.createEntity("new");
+        CHECK(indexOfEntity(reused) == indexOfEntity(old)); // same slot
+        CHECK(reused != old);                               // different handle
+        CHECK(ecs.isAlive(reused));
+        CHECK(!ecs.isAlive(old));
+        CHECK(!ecs.isAlive(NULLENTITY));
+
+        CHECK(!ecs.hasComponent<Pos>(reused)); // nothing carried over from the old entity
+        ecs.addComponent(reused, Pos{2.0f});
+        CHECK(!ecs.hasComponent<Pos>(old));
+        CHECK(!ecs.hasComponent<Lumos::Id>(old));
+
+        // using the old handle must not touch the entity that now owns the slot
+        ecs.removeComponent<Pos>(old);
+        ecs.destroyEntity(old);
+        ecs.queueDestroy(old);
+        ecs.flushDestroyed();
+        CHECK(ecs.isAlive(reused));
+        CHECK(ecs.getNumOfAllEntities() == 1);
+        CHECK(ecs.hasComponent<Pos>(reused) && ecs.getComponent<Pos>(reused).x == 2.0f);
+        CHECK(ecs.getComponent<Lumos::Id>(reused).name == "new");
+    }
+
+    void testGenerationWraps()
+    {
+        Ecs ecs{1};
+        const Entity first = ecs.createEntity();
+        std::set<Entity> seen{first};
+        Entity current = first;
+        for (u32 i = 0; i < GENERATIONMASK; ++i) {
+            ecs.destroyEntity(current);
+            current = ecs.createEntity();
+            seen.insert(current);
+        }
+        CHECK(seen.size() == GENERATIONMASK + 1); // every reuse got a new handle
+        ecs.destroyEntity(current);
+        CHECK(ecs.createEntity() == first);       // known limit: then the generation starts over
+    }
+
+    void testFullCapacity()
+    {
+        constexpr u32 capacity = 100;
+        Ecs ecs{capacity};
+        for (int round = 0; round < 3; ++round) {
+            std::set<u32> indices;
+            std::vector<Entity> ents;
+            for (u32 i = 0; i < capacity; ++i) {
+                ents.push_back(ecs.createEntity());
+                ecs.addComponent(ents.back(), Pos{static_cast<float>(i)});
+                indices.insert(indexOfEntity(ents.back()));
+            }
+            CHECK(indices.size() == capacity); // no slot handed out twice
+            CHECK(ecs.getNumOfAllEntities() == capacity);
+            CHECK(eachCount<Pos>(ecs) == capacity);
+            bool valuesok = true;
+            for (u32 i = 0; i < capacity; ++i) {
+                valuesok = valuesok && ecs.getComponent<Pos>(ents[i]).x == static_cast<float>(i);
+            }
+            CHECK(valuesok);
+            for (Entity ent : ents) {
+                ecs.queueDestroy(ent);
+            }
+            ecs.flushDestroyed();
+            CHECK(ecs.getNumOfAllEntities() == 0);
+        }
+    }
+
+    void testAddDuringIteration()
+    {
+        Ecs ecs;
+        const Entity first = ecs.createEntity();
+        ecs.addComponent(first, Pos{1.0f});
+        const Pos* address = &ecs.getComponent<Pos>(first);
+        for (int i = 0; i < 9; ++i) {
+            ecs.addComponent(ecs.createEntity(), Pos{1.0f});
+        }
+        int visited = 0;
+        for (auto [ent, pos] : ecs.each<Pos>()) {
+            if (++visited > 10) {
+                break; // would keep finding the entities it adds
+            }
+            ecs.addComponent(ecs.createEntity(), Pos{2.0f});
+            pos.x += 1.0f; // still valid after the add, the arrays never move
+        }
+        CHECK(visited == 10); // entities added in the loop are not visited by it
+        CHECK(ecs.getNumOfAllEntities() == 20);
+        CHECK(&ecs.getComponent<Pos>(first) == address);
+        CHECK(ecs.getComponent<Pos>(first).x == 2.0f);
+    }
+
+    void testMove()
+    {
+        Ecs source;
+        const Entity a = source.createEntity("a");
+        source.addComponent(a, Pos{4.0f});
+
+        Ecs moved = std::move(source);
+        CHECK(moved.isAlive(a));
+        CHECK(moved.getComponent<Pos>(a).x == 4.0f);
+        const Entity b = moved.createEntity("b");
+        moved.addComponent(b, Vel{5.0f}); // registers a new pool in the moved arena
+        CHECK(moved.getComponent<Vel>(b).x == 5.0f);
+
+        Ecs target;
+        target.createEntity("replaced");
+        target = std::move(moved);
+        CHECK(target.getNumOfAllEntities() == 2);
+        CHECK(target.getComponent<Lumos::Id>(a).name == "a");
+        CHECK(target.getComponent<Vel>(b).x == 5.0f);
+    }
+
+    void testNoHeapAllocations()
+    {
+        const auto heapallocs = [] { return Lumos::Allocators::g_heapallocs.load(); };
+        const u64 start = heapallocs();
+        delete new int;
+        CHECK(heapallocs() == start + 1); // the counter itself works
+
+        const u64 before = heapallocs();
+        float sum = 0.0f;
+        {
+            Ecs ecs;
+            for (int round = 0; round < 3; ++round) {
+                for (int i = 0; i < 100; ++i) {
+                    const Entity ent = ecs.createEntity("a name longer than the small string buffer");
+                    ecs.addComponent(ent, Pos{1.0f});
+                    ecs.addComponent(ent, Vel{1.0f});
+                }
+                for (auto [ent, pos, vel] : ecs.each<Pos, Vel>()) {
+                    sum += pos.x * vel.x;
+                    ecs.queueDestroy(ent);
+                }
+                ecs.flushDestroyed();
+            }
+        }
+        const u64 after = heapallocs();
+        CHECK(after == before);
+        CHECK(sum == 300.0f);
+    }
+
     void testEmptyWorld()
     {
         Ecs ecs;
@@ -218,6 +444,15 @@ int main()
         {"each mutates in place", testEachMutatesInPlace},
         {"destroyEntity", testDestroyEntity},
         {"queueDestroy during iteration", testQueueDestroyDuringIteration},
+        {"name is truncated", testNameIsTruncated},
+        {"each visits every entity once", testEachVisitsOnce},
+        {"entity index and generation", testEntityPacking},
+        {"stale handle", testStaleHandle},
+        {"generation wraps", testGenerationWraps},
+        {"full capacity, three rounds", testFullCapacity},
+        {"add during iteration", testAddDuringIteration},
+        {"move", testMove},
+        {"no heap allocations", testNoHeapAllocations},
         {"empty world", testEmptyWorld},
     };
     for (const auto& test : tests) {
