@@ -3,128 +3,23 @@
 
 namespace Lumos
 {
-    Window::~Window()
+    Window& userptr(GLFWwindow* window)
     {
-        glfwDestroyWindow(m_window);
-        glfwTerminate();
-    };
-
-    bool Window::initWindow(i32 width, i32 height, const std::string& title)
-    {
-        bool result;
-        if(!glfwInit()) {
-            throw std::runtime_error("Failed to initialize glfw");
-        }
-
-        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-
-        m_window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
-        if(!m_window) {
-            glfwTerminate();
-            throw std::runtime_error("Failed to create window");
-        }
-        glfwSetWindowUserPointer(m_window, this);
-        glfwSetFramebufferSizeCallback(m_window, windowResizeCallback);
-        glfwSetKeyCallback(m_window, keyCallback);
-        glfwSetCursorPosCallback(m_window, cursorCallback);
-        glfwSetMouseButtonCallback(m_window, mouseClickCallback);
-        glfwSetScrollCallback(m_window, scrollcallback);
-        glfwGetFramebufferSize(m_window, &m_width, &m_height);
-        result = true;
-        return result;
+        return *static_cast<Window*>(glfwGetWindowUserPointer(window));
     }
 
-    GLFWwindow *Window::handle() const
+    void windowResizeCallback(GLFWwindow *window, i32 width, i32 height)
     {
-        return m_window;
+        Window& w = userptr(window);
+        w.m_width = width;
+        w.m_height = height;
+        w.m_resized = true;
     }
 
-    int Window::width() const
+    void keyCallback(GLFWwindow *window, i32 key, i32 scancode, i32 action, i32 mods)
     {
-        return m_width;
-    }
-
-    int Window::height() const
-    {
-        return m_height;
-    }
-
-    std::vector<const char*> Window::instanceExtensions()
-    {
-        u32 count = 0;
-        const char** glfwextensions;
-        glfwextensions = glfwGetRequiredInstanceExtensions(&count);
-        std::vector<const char*> extensions(glfwextensions, glfwextensions + count);
-        return extensions;
-    }
-
-    bool Window::shouldClose() const
-    {
-        return glfwWindowShouldClose(m_window);
-    }
-
-    void Window::pollEvents()
-    {
-        glfwPollEvents();
-    }
-
-    void Window::waitEvents()
-    {
-        glfwWaitEvents();
-    }
-
-    void Window::swapBuffers()
-    {
-        glfwSwapBuffers(m_window);
-    }
-
-    void Window::setWindowTitle(const std::string& title)
-    {
-        glfwSetWindowTitle(m_window, title.c_str());
-    }
-
-    void Window::setWindowShouldClose(bool close)
-    {
-        glfwSetWindowShouldClose(m_window, close);
-    }
-
-    void Window::windowDimensions(i32& width, i32& height)
-    {
-        glfwGetFramebufferSize(m_window, &width, &height);
-    }
-
-    void Window::setResizeCallback(std::function<void(i32, i32)> callback)
-    {
-        m_resizecallback = std::move(callback);
-    }
-
-    void Window::windowSize(i32& width, i32& height) const
-    {
-        glfwGetWindowSize(m_window, &width, &height);
-    }
-
-    void Window::setEventBus(EventBus* eventbus)
-    {
-        m_eventbus = eventbus;
-    }
-
-
-    /*********PRIVATE********/
-    void Window::windowResizeCallback(GLFWwindow *window, i32 width, i32 height)
-    {
-        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        w->m_width = width;
-        w->m_height = height;
-        w->m_windowresized = true;
-        if (w->m_resizecallback) {
-            w->m_resizecallback(width, height);
-        }
-    }
-
-    void Window::keyCallback(GLFWwindow *window, i32 key, i32 scancode, i32 action, i32 mods)
-    {
-        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        if (!w->m_eventbus) {
+        Window& w = userptr(window);
+        if (!w.m_eventbus) {
             return;
         }
         KeyPressEvent event;
@@ -132,55 +27,135 @@ namespace Lumos
         event.scancode = scancode;
         event.action = action;
         event.mods = mods;
-        w->m_eventbus->publish(event);
+        w.m_eventbus->publish(event);
     }
 
-    void Window::cursorCallback(GLFWwindow* window, f64 xpos, f64 ypos)
+    void cursorCallback(GLFWwindow* window, f64 xpos, f64 ypos)
     {
-        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        if (w->m_firstcursor) {
-            w->m_lastcursorx = xpos;
-            w->m_lastcursory = ypos;
-            w->m_firstcursor = false;
+        Window& w = userptr(window);
+        if (w.m_firstcursor) {
+            w.m_lastcursorx = xpos;
+            w.m_lastcursory = ypos;
+            w.m_firstcursor = false;
         }
-        if (w->m_eventbus) {
+        if (w.m_eventbus) {
             CursorMoveEvent event;
-            event.x = xpos - w->m_lastcursorx;
-            event.y = w->m_lastcursory - ypos;
-            w->m_eventbus->publish(event);
+            event.x = xpos - w.m_lastcursorx;
+            event.y = w.m_lastcursory - ypos;
+            w.m_eventbus->publish(event);
 
             CursorMoveRawEvent rawevent;
             rawevent.x = xpos;
             rawevent.y = ypos;
-            w->m_eventbus->publish(rawevent);
+            w.m_eventbus->publish(rawevent);
         }
-        w->m_lastcursorx = xpos;
-        w->m_lastcursory = ypos;
+        w.m_lastcursorx = xpos;
+        w.m_lastcursory = ypos;
     }
 
-    void Window::mouseClickCallback(GLFWwindow* window, i32 button, i32 action, i32 mods)
+    void mouseClickCallback(GLFWwindow* window, i32 button, i32 action, i32 mods)
     {
-        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        if (!w->m_eventbus) {
+        Window& w = userptr(window);
+        if (!w.m_eventbus) {
             return;
         }
         MouseClickEvent event;
         event.button = button;
         event.action = action;
         event.mods = mods;
-        w->m_eventbus->publish(event);
+        w.m_eventbus->publish(event);
     }
 
-    void Window::scrollcallback(GLFWwindow* window, f64 xoffset, f64 yoffset)
+    void scrollcallback(GLFWwindow* window, f64 xoffset, f64 yoffset)
     {
-        auto* w = static_cast<Window*>(glfwGetWindowUserPointer(window));
-        if (!w->m_eventbus) {
+        Window& w = userptr(window);
+        if (!w.m_eventbus) {
             return;
         }
         ScrollEvent event;
         event.xoffset = xoffset;
         event.yoffset = yoffset;
-        w->m_eventbus->publish(event);
+        w.m_eventbus->publish(event);
+    }
+
+    bool createWindow(Window& window, i32 width, i32 height, const char* title)
+    {
+        if(!glfwInit()) {
+            return false;
+        }
+
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+
+        window.m_window = glfwCreateWindow(width, height, title, nullptr, nullptr);
+        if(!window.m_window) {
+            glfwTerminate();
+            return false;
+        }
+
+        glfwSetWindowUserPointer(window.m_window, &window);
+        glfwSetFramebufferSizeCallback(window.m_window, windowResizeCallback);
+        glfwSetKeyCallback(window.m_window, keyCallback);
+        glfwSetCursorPosCallback(window.m_window, cursorCallback);
+        glfwSetMouseButtonCallback(window.m_window, mouseClickCallback);
+        glfwSetScrollCallback(window.m_window, scrollcallback);
+        glfwGetFramebufferSize(window.m_window, &window.m_width, &window.m_height);
+        return true;
+    }
+
+    void destroyWindow(Window& window)
+    {
+        if (!window.m_window) {
+            return;
+        }
+        glfwDestroyWindow(window.m_window);
+        glfwTerminate();
+    }
+
+    void pollWindowEvents()
+    {
+        glfwPollEvents();
+    }
+
+    void waitWindowEvents()
+    {
+        glfwWaitEvents();
+    }
+
+    bool shouldWindowClose(Window& window)
+    {
+        return glfwWindowShouldClose(window.m_window);
+    }
+
+    void closeWindow(Window& window)
+    {
+        glfwSetWindowShouldClose(window.m_window, true);
+    }
+
+    void setWindowTitle(Window& window, const char* title)
+    {
+        glfwSetWindowTitle(window.m_window, title);
+    }
+
+    glm::ivec2 framebufferSize(const Window& window)
+    {
+        glm::ivec2 size{0};
+        glfwGetFramebufferSize(window.m_window, &size.x, &size.y);
+        return size;
+    }
+
+    glm::ivec2 windowSize(const Window& window)
+    {
+        glm::ivec2 size{0};
+        glfwGetWindowSize(window.m_window, &size.x, &size.y);
+        return size;
+    }
+
+    std::span<const char* const> requiredInstanceExtensions()
+    {
+        u32 count = 0;
+        const char** glfwextensions;
+        glfwextensions = glfwGetRequiredInstanceExtensions(&count);
+        return { glfwextensions, count };
     }
 }// namespace Lumos
 

@@ -282,12 +282,10 @@ namespace Lumos
         }
         else
         {
-            int width, height;
-            glfwGetFramebufferSize(window.handle(), &width, &height);
-
+            glm::ivec2 size = framebufferSize(m_window);
             VkExtent2D actualExtent = {
-                static_cast<uint32_t>(width),
-                static_cast<uint32_t>(height)
+                static_cast<uint32_t>(size.x),
+                static_cast<uint32_t>(size.y)
             };
 
             actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);

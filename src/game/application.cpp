@@ -93,7 +93,7 @@ void Application::update(float dt, float alpha)
 {
     const auto& input = m_engine.input();
     if (input.keyPressed(GLFW_KEY_ESCAPE)) {
-        m_engine.window()->setWindowShouldClose(true);
+        closeWindow(*m_engine.window());
     }
 
     updateVisuals(m_ecs);

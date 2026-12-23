@@ -30,7 +30,7 @@ namespace Lumos
         std::vector<VkPresentModeKHR> presentModes;
     };
 
-    class Window;
+    struct Window;
     class Buffer;
     class Device
     {

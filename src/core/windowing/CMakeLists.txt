@@ -8,5 +8,5 @@ target_sources(lumos_core
 )
 
 target_link_libraries(lumos_core
-    PUBLIC glfw
+    PUBLIC glfw glm
 )

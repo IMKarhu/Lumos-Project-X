@@ -37,7 +37,7 @@ namespace Lumos
     /*
      * Forward declarations
      */
-    class Window;
+    struct Window;
     class Device;
     class SwapChain;
     class GraphicsPipeline;

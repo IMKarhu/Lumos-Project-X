@@ -12,7 +12,7 @@ namespace Lumos
         class Ecs;
     }
     class Input;
-    class Window;
+    struct Window;
     class DebugDraw;
 }
 

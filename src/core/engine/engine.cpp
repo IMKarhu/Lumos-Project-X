@@ -15,21 +15,25 @@ namespace Lumos
 {
     LumosEngine::LumosEngine() {}
 
-    bool LumosEngine::initEngine(i32 width, i32 height, const std::string& name, bool validation)
+    LumosEngine::~LumosEngine()
+    {
+        m_resourcemanager.reset();
+        m_renderer.reset();
+        if (m_window) {
+            destroyWindow(*m_window);
+        }
+    }
+
+    bool LumosEngine::initEngine(i32 width, i32 height, std::string_view name, bool validation)
     {
         if (!m_initialized) {
-            m_window = std::make_unique<Window>();
-            // very much redundant check since if anything crucial fails in init. we throw runtime error
-            // and otherwise we always return true
-            if (!m_window->initWindow(width, height, name)) {
+            m_window = m_arena.make<Window>();
+            if (!m_window || !createWindow(*m_window, width, height, name.data())) {
                 m_initialized = false;
                 return m_initialized;
             } else {
-                m_window->setWindowTitle(name);
-                m_window->setResizeCallback([this](i32 width, i32 height) {
-                        resize(width, height);
-                });
-                m_window->setEventBus(&m_eventbus);
+                setWindowTitle(*m_window, name.data());
+                m_window->m_eventbus = &m_eventbus;
                 m_input.attach(m_eventbus);
                 m_initialized = true;
             }
@@ -39,13 +43,13 @@ namespace Lumos
                 .validationlayers = validation,
                 .vsync = true
             };
-            m_renderer = std::make_unique<Renderer>(*m_window, config);
+            m_renderer.emplace(*m_window, config);
             if (!m_renderer->initialized()) {
                 m_initialized = false;
                 return m_initialized;
             }
 
-            m_resourcemanager = std::make_unique<ResourceManager>(*m_renderer);
+            m_resourcemanager.emplace(*m_renderer);
             auto checkboard = m_resourcemanager->load<Lumos::Texture>("default_checkerboard",
                     std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"defaultcheckerboard.ktx2");
             // auto test = m_resourcemanager->load<Lumos::Texture>("testres",
@@ -232,9 +236,9 @@ namespace Lumos
         return &m_frameresource;
     }
 
-    ResourceManager* LumosEngine::resourceManager() const
+    ResourceManager* LumosEngine::resourceManager()
     {
-        return m_resourcemanager.get();
+        return m_resourcemanager ? &*m_resourcemanager : nullptr;
     }
 
     const Input& LumosEngine::input() const
@@ -249,7 +253,7 @@ namespace Lumos
 
     Window* LumosEngine::window() const
     {
-        return m_window.get();
+        return m_window;
     }
 
     bool LumosEngine::running() const
@@ -260,8 +264,12 @@ namespace Lumos
     void LumosEngine::processEvents()
     {
         m_input.newFrame();
-        m_window->pollEvents();
-        if (m_window->shouldClose()) {
+        pollWindowEvents();
+        if (m_window->m_resized) {
+            m_window->m_resized = false;
+            m_renderer->windowResized(true);
+        }
+        if (shouldWindowClose(*m_window)) {
             m_running = false;
         }
     }
@@ -291,9 +299,9 @@ namespace Lumos
         return m_renderer->memoryStats();
     }
 
-    void LumosEngine::setTitle(const std::string& title)
+    void LumosEngine::setTitle(std::string_view title)
     {
-        m_window->setWindowTitle(title);
+        setWindowTitle(*m_window, title.data());
     }
 
     void LumosEngine::waitIdle()
@@ -314,10 +322,5 @@ namespace Lumos
         m_lastframe = cur;
         constexpr f64 maxdelta = 0.1;
         return std::min(delta.count(), maxdelta);
-    }
-
-    void LumosEngine::resize(i32 width, i32 height)
-    {
-        m_renderer->windowResized(true);
     }
 } //namespace Lumos

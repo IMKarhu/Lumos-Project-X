@@ -1,4 +1,5 @@
 #include "device.h"
+#include "types.h"
 #include "../windowing/window.h"
 #include "swapchain.h"
 #include "buffer.h"
@@ -9,14 +10,17 @@
 #include <cstring>
 #include <format>
 #include <set>
+#include <array>
+#include <algorithm>
+#include <span>
 
 namespace Lumos
 {
-    static std::vector<const char*> validationlayers = {
+    static constexpr std::array validationlayers = {
         "VK_LAYER_KHRONOS_validation"
     };
 
-    static const std::vector<const char*> deviceExtensions = {
+    static constexpr std::array deviceExtensions = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,
         VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME,
         VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME,
@@ -279,13 +283,19 @@ namespace Lumos
             .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
             .pApplicationInfo = &appinfo
         };
-        std::vector<const char*> instanceextensions = m_window.instanceExtensions();
+        const std::span<const char* const> required = requiredInstanceExtensions();
 
-        if (m_config.validationlayers) {
-            instanceextensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        std::array<const char*, 8> extensions{};
+        if (required.size() + 1 > extensions.size()) {
+            return false;
         }
-        instanceinfo.enabledExtensionCount = static_cast<uint32_t>(instanceextensions.size());
-        instanceinfo.ppEnabledExtensionNames = instanceextensions.data();
+        std::ranges::copy(required, extensions.begin());
+        u32 count = static_cast<u32>(required.size());
+        if (m_config.validationlayers) {
+            extensions[count++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
+        }
+        instanceinfo.enabledExtensionCount = count;
+        instanceinfo.ppEnabledExtensionNames = extensions.data();
         VkDebugUtilsMessengerCreateInfoEXT debuginfo{};
         if (m_config.validationlayers) {
             instanceinfo.enabledLayerCount = static_cast<uint32_t>(validationlayers.size());
@@ -304,7 +314,7 @@ namespace Lumos
 
     bool Device::createSurface()
     {
-        return VkCheck(glfwCreateWindowSurface(m_instance, m_window.handle(), nullptr, &m_surface));
+        return VkCheck(glfwCreateWindowSurface(m_instance, m_window.m_window, nullptr, &m_surface));
     }
 
     void Device::pickPhysicalDevice()

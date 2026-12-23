@@ -8,7 +8,7 @@
 namespace Lumos
 {
     class Device;
-    class Window;
+    struct Window;
 
     class SwapChain
     {

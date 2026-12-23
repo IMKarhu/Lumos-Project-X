@@ -1002,13 +1002,13 @@ namespace Lumos
     {
         i32 width;
         i32 height;
-        m_window.windowDimensions(width, height);
-        while (width <= 0 || height <= 0) {
-            if (m_window.shouldClose()) {
+        glm::ivec2 size = framebufferSize(m_window);
+        while (size.x <= 0 || size.y <= 0) {
+            if (shouldWindowClose(m_window)) {
                 return;
             }
-            m_window.waitEvents();
-            m_window.windowDimensions(width, height);
+            waitWindowEvents();
+            size = framebufferSize(m_window);
         }
 
         VkCheck(vkDeviceWaitIdle(m_device->device()));

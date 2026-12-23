@@ -153,22 +153,20 @@ glm::vec3 mouseAimPoint(const Lumos::World::Ecs& ecs, const Lumos::Input& input,
         hascamera = true;
         break;
     }
-    int width = 0;
-    int height = 0;
-    window.windowSize(width, height);
-    if (!hascamera || width <= 0 || height <= 0) {
+    glm::ivec2 winsize = windowSize(window);
+    if (!hascamera || winsize.x <= 0 || winsize.y <= 0) {
         return {0.0f, planeheight, 0.0f};
     }
 
     // same aspect the renderer uses (framebuffer size); it matches the window size unless DPI scaling differs
-    const float aspect = static_cast<float>(window.width()) / static_cast<float>(std::max(window.height(), 1));
+    const float aspect = static_cast<float>(window.m_width) / static_cast<float>(std::max(window.m_height, 1));
     const glm::mat4 viewproj = Lumos::Math::perspectiveProjection(cameradata.fov, aspect, cameradata.znear, cameradata.zfar)
                              * Lumos::Math::perspectiveView(cameradata);
     const glm::mat4 inverse = glm::inverse(viewproj);
 
     // Vulkan NDC: y points down like screen coordinates, depth 0..1
     const glm::vec2 mouse = input.mousePosition();
-    const glm::vec2 ndc{2.0f * mouse.x / width - 1.0f, 2.0f * mouse.y / height - 1.0f};
+    const glm::vec2 ndc{2.0f * mouse.x / winsize.x - 1.0f, 2.0f * mouse.y / winsize.y - 1.0f};
     glm::vec4 nearpoint = inverse * glm::vec4(ndc, 0.0f, 1.0f);
     glm::vec4 farpoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
     nearpoint /= nearpoint.w;

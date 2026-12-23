@@ -9,10 +9,9 @@
 #include "renderer/renderer.h"
 #include "renderer/debugdraw.h"
 #include "framestats.h"
-#include "logging.h"
 #include "ecs/ecs.h"
-#include <string>
-#include <memory>
+#include <optional>
+#include <string_view>
 #include <chrono>
 
 namespace Lumos
@@ -22,7 +21,8 @@ namespace Lumos
     {
     public:
         LumosEngine();
-        [[nodiscard]] bool initEngine(i32 width, i32 height, const std::string& name, bool validation);
+        ~LumosEngine();
+        [[nodiscard]] bool initEngine(i32 width, i32 height, std::string_view name, bool validation);
         void run(IApplication& app);
         void update(f64 dt);
         void render(World::Ecs& ecs);
@@ -37,7 +37,7 @@ namespace Lumos
 
         Allocators::Arena& frameArena();
         std::pmr::memory_resource* frameResource();
-        ResourceManager* resourceManager() const;
+        ResourceManager* resourceManager();
         Window* window() const;
         const Input& input() const;
         DebugDraw& debugDraw();
@@ -50,9 +50,10 @@ namespace Lumos
         bool gputimingvalid() const;
         const DeviceMemoryStats& memoryStats() const;
 
-        void setTitle(const std::string& title);
+        void setTitle(std::string_view title);
         void waitIdle();
     private:
+        Allocators::Arena m_arena{Allocators::MiB(64)};
         Allocators::Arena m_framearena{Allocators::MiB(256)};
         Allocators::ArenaResource m_frameresource{m_framearena};
         bool m_initialized = false;
@@ -69,10 +70,9 @@ namespace Lumos
         FrameSample m_sample;
         std::vector<MeshInstance> m_cubes;
 
-
-        std::unique_ptr<Window> m_window;
-        std::unique_ptr<Renderer> m_renderer;
-        std::unique_ptr<ResourceManager> m_resourcemanager;
+        Window* m_window = nullptr;
+        std::optional<Renderer> m_renderer;
+        std::optional<ResourceManager> m_resourcemanager;
         EventBus m_eventbus;
         Input m_input;
         DebugDraw m_debugdraw;
