@@ -36,6 +36,8 @@ namespace Lumos
         double timeScale() const;
 
         Allocators::Arena& frameArena();
+        const Allocators::Arena& engineArena() const;
+        const Allocators::Arena& swapchainArena() const;
         std::pmr::memory_resource* frameResource();
         ResourceManager* resourceManager();
         Window* window() const;
@@ -55,7 +57,6 @@ namespace Lumos
     private:
         Allocators::Arena m_arena{Allocators::MiB(64)};
         Allocators::Arena m_framearena{Allocators::MiB(256)};
-        Allocators::Arena m_swapchainarena{Allocators::KiB(64)};
         Allocators::ArenaResource m_frameresource{m_framearena};
         bool m_initialized = false;
         bool m_running = true;

@@ -523,8 +523,8 @@ namespace Lumos
 
         VkCheck(vkDeviceWaitIdle(renderer.m_device.m_handle));
         destroySwapChain(renderer.m_device, renderer.m_swapchain);
-        renderer.m_swapchainarena->reset();
-        if (!createSwapChain(renderer.m_device, renderer.m_swapchain, *renderer.m_window, renderer.m_config.vsync, *renderer.m_swapchainarena, *renderer.m_scratch)) {
+        renderer.m_swapchainarena.reset();
+        if (!createSwapChain(renderer.m_device, renderer.m_swapchain, *renderer.m_window, renderer.m_config.vsync, renderer.m_swapchainarena, *renderer.m_scratch)) {
             ConsoleLogger logger;
             LS_LOG_ERROR(logger, "Failed to recreate swapchain");
             renderer.m_failed = true;
@@ -919,11 +919,11 @@ namespace Lumos
     }
 
 
-    bool createRenderer(Renderer& renderer, Window& window, const RendererConfig& config, Allocators::Arena& arena, Allocators::Arena& swapchainarena, Allocators::Arena& scratch)
+    bool createRenderer(Renderer& renderer, Window& window, const RendererConfig& config, Allocators::Arena& arena, Allocators::Arena& scratch)
     {
         renderer.m_window = &window;
         renderer.m_config = config;
-        renderer.m_swapchainarena = &swapchainarena;
+        renderer.m_swapchainarena = Allocators::Arena{Allocators::KiB(64)};
         renderer.m_scratch = &scratch;
 
         renderer.m_framedata = arena.array<FrameData>(config.framesinflight);
@@ -941,7 +941,7 @@ namespace Lumos
             return false;
         }
 
-        if (!createSwapChain(renderer.m_device, renderer.m_swapchain, window, config.vsync, swapchainarena, scratch)) {
+        if (!createSwapChain(renderer.m_device, renderer.m_swapchain, window, config.vsync, renderer.m_swapchainarena, scratch)) {
             destroyRenderer(renderer);
             return false;
         }
@@ -1051,6 +1051,7 @@ namespace Lumos
         vkDestroyCommandPool(device, renderer.m_commandpool, nullptr);
         destroySamplerCache(renderer.m_device, renderer.m_samplercache);
         destroySwapChain(renderer.m_device, renderer.m_swapchain);
+        renderer.m_swapchainarena.destroy();
         destroyDevice(renderer.m_device);
         renderer = {};
     }

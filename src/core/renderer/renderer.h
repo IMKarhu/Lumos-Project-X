@@ -53,7 +53,7 @@ namespace Lumos
     {
         Window* m_window = nullptr;
         Overlay* m_overlay = nullptr;
-        Allocators::Arena* m_swapchainarena = nullptr;
+        Allocators::Arena m_swapchainarena;
         Allocators::Arena* m_scratch = nullptr;
 
         RendererConfig m_config;
@@ -96,7 +96,7 @@ namespace Lumos
         Pipeline m_debugpipeline;
     };
 
-    [[nodiscard]] bool createRenderer(Renderer& renderer, Window& window, const RendererConfig& config, Allocators::Arena& arena, Allocators::Arena& swapchainarena, Allocators::Arena& scratch);
+    [[nodiscard]] bool createRenderer(Renderer& renderer, Window& window, const RendererConfig& config, Allocators::Arena& arena, Allocators::Arena& scratch);
     void destroyRenderer(Renderer& renderer);
 
     RenderStats renderFrame(Renderer& renderer, const RenderData& renderdata);

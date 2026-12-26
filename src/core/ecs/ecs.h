@@ -26,6 +26,11 @@ namespace Lumos::World
             assert(maxentities < INDEXMASK);
         }
 
+        ~Ecs()
+        {
+            m_arena.destroy();
+        }
+
         Ecs(const Ecs&) = delete;
         Ecs& operator=(const Ecs&) = delete;
         Ecs(Ecs&&) = default;
@@ -88,6 +93,11 @@ namespace Lumos::World
             m_generations[idx] = (m_generations[idx] + 1) & GENERATIONMASK;
             m_free[m_freecount++] = idx;
             --m_alivecount;
+        }
+
+        const Allocators::Arena& arena() const
+        {
+            return m_arena;
         }
 
         template<typename T>

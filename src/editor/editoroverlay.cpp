@@ -134,6 +134,9 @@ namespace Lumos::Editor
             if (m_showbenchmark) {
                 benchmark(app);
             }
+            if (m_showarenas) {
+                arenaStats(app.world());
+            }
             ImGui::ShowDemoWindow();
         }
         ImGui::Render();
@@ -156,7 +159,7 @@ namespace Lumos::Editor
 
     void EditorOverlay::timingStats()
     {
-        ImGui::Begin("Toolbar");
+        ImGui::Begin("Stats and graphs");
         bool paused = m_engine.paused();
         if (ImGui::Checkbox("Paused", &paused)) {
             m_engine.setPaused(paused);
@@ -260,6 +263,56 @@ namespace Lumos::Editor
         }
         ImGui::End();
     }
+
+    void EditorOverlay::arenaStats(const World::Ecs& ecs)
+    {
+        auto bytes = [](size_t bytes) {
+            const f64 kib = static_cast<f64>(bytes) / 1024;
+            if (kib < 1024.0) {
+                ImGui::Text("%.1f KiB", kib);
+            } else {
+                ImGui::Text("%.1f MiB", kib);
+            }
+        };
+
+        struct Row
+        {
+            const char* name;
+            const Allocators::Arena& arena;
+        };
+
+        const std::array rows {
+            Row { "Engine", m_engine.engineArena() },
+            Row { "Frame", m_engine.frameArena() },
+            Row { "Swapchain", m_engine.swapchainArena() },
+            Row { "Ecs", ecs.arena() }
+        };
+
+        ImGui::Begin("Arenas", &m_showarenas);
+        if (ImGui::BeginTable("arenas", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("arena");
+            ImGui::TableSetupColumn("full", ImGuiTableColumnFlags_WidthFixed, 200.0f);
+            ImGui::TableSetupColumn("used");
+            ImGui::TableSetupColumn("committed");
+            ImGui::TableSetupColumn("reserved");
+            ImGui::TableHeadersRow();
+            for (const Row& row : rows) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(row.name);
+                ImGui::TableNextColumn();
+                ImGui::ProgressBar(static_cast<f32>(row.arena.used()) / static_cast<f32>(row.arena.reserved()), ImVec2(-1.0f, ImGui::GetTextLineHeight()));
+                ImGui::TableNextColumn();
+                bytes(row.arena.used());
+                ImGui::TableNextColumn();
+                bytes(row.arena.committed());
+                ImGui::TableNextColumn();
+                bytes(row.arena.reserved());
+            }
+            ImGui::EndTable();
+        }
+        ImGui::End();
+    }
     
     void EditorOverlay::drawMenuBar()
     {
@@ -269,6 +322,7 @@ namespace Lumos::Editor
         if (ImGui::BeginMenu("Tools")) {
             ImGui::MenuItem("Stats and Graphs", nullptr, &m_showtoolbar);
             ImGui::MenuItem("Benchmark", nullptr, &m_showbenchmark);
+            ImGui::MenuItem("Arena graphs", nullptr, &m_showarenas);
             ImGui::EndMenu();
         }
         const char* label = m_engine.paused() ? "Play" : "Pause";

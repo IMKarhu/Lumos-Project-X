@@ -28,13 +28,6 @@ namespace Lumos::Allocators
         m_offset = 0;
     }
 
-    Arena::~Arena()
-    {
-        if (m_ptr) {
-            vmrelease(m_ptr, m_reserved);
-        }
-    }
-
     Arena::Arena(Arena&& other) noexcept
         : m_ptr(std::exchange(other.m_ptr, nullptr))
         , m_reserved(std::exchange(other.m_reserved, 0))
@@ -84,6 +77,18 @@ namespace Lumos::Allocators
 
         m_offset = end;
         return m_ptr + start;
+    }
+
+    void Arena::destroy()
+    {
+        if (m_ptr) {
+            vmrelease(m_ptr, m_reserved);
+        }
+        m_ptr = nullptr;
+        m_reserved = 0;
+        m_committed = 0;
+        m_offset = 0;
+
     }
 
     void Arena::reset()

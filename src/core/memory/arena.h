@@ -16,14 +16,15 @@ namespace Lumos::Allocators
     public:
         static constexpr size_t COMMITCHUNK = 64 * 1024;
 
+        Arena() = default;
         explicit Arena(size_t reservesize);
-        ~Arena();
         Arena(const Arena& other) = delete;
         Arena& operator=(const Arena& other) = delete;
         Arena(Arena&& other) noexcept;
         Arena& operator=(Arena&& other) noexcept;
 
         void* allocate(size_t size, size_t align);
+        void destroy();
         void reset();
         void resetTo(size_t m);
 

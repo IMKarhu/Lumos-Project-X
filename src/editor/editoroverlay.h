@@ -26,10 +26,12 @@ namespace Lumos::Editor
             bool m_hasselection = false;
             bool m_showtoolbar = false;
             bool m_showbenchmark = false;
+            bool m_showarenas = false;
             std::vector<Entity> m_stressentities;
             Benchmark m_benchmark;
 
             void timingStats();
+            void arenaStats(const World::Ecs& ecs);
             void drawHierarchy(World::Ecs& ecs);
             void drawMenuBar();
             void benchmark(IApplication& app);

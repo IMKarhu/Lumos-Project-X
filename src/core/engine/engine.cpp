@@ -24,6 +24,8 @@ namespace Lumos
         if (m_window) {
             destroyWindow(*m_window);
         }
+        m_framearena.destroy();
+        m_arena.destroy();
     }
 
     bool LumosEngine::initEngine(i32 width, i32 height, std::string_view name, bool validation)
@@ -46,7 +48,7 @@ namespace Lumos
                 .vsync = true
             };
             m_renderer = m_arena.make<Renderer>();
-            if (!m_renderer || !createRenderer(*m_renderer, *m_window, config, m_arena, m_swapchainarena, m_framearena)) {
+            if (!m_renderer || !createRenderer(*m_renderer, *m_window, config, m_arena, m_framearena)) {
                 m_initialized = false;
                 return m_initialized;
             }
@@ -233,6 +235,16 @@ namespace Lumos
     Allocators::Arena& LumosEngine::frameArena()
     {
         return m_framearena;
+    }
+
+    const Allocators::Arena& LumosEngine::engineArena() const
+    {
+        return m_arena;
+    }
+
+    const Allocators::Arena& LumosEngine::swapchainArena() const
+    {
+        return m_renderer->m_swapchainarena;
     }
 
     std::pmr::memory_resource* LumosEngine::frameResource()
