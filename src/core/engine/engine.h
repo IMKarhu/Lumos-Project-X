@@ -68,7 +68,6 @@ namespace Lumos
         bool m_gputimingvalid = false;
         FrameStats m_framestats;
         FrameSample m_sample;
-        std::vector<MeshInstance> m_cubes;
 
         Window* m_window = nullptr;
         Renderer* m_renderer = nullptr;

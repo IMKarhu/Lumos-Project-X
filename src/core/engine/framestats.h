@@ -14,7 +14,7 @@ namespace Lumos
         Wait,
         Fence, Acquire, Present,
         Work,
-        Events, Overlay, Update, BuildRenderData, Prepare, Record, Submit,
+        Events, Overlay, Update, BuildRenderData, ForBuildCamera , ForBuildEntities, Prepare, Record, Submit,
         GpuFrame, GpuScene, GpuUi,
         Count
     };
@@ -43,6 +43,10 @@ namespace Lumos
                 return "  Update";
             case statSlot::BuildRenderData:
                 return "  Build RenderData";
+            case statSlot::ForBuildCamera:
+                return "    ForBuildCamera";
+            case statSlot::ForBuildEntities:
+                return "    ForBuildEntities";
             case statSlot::Prepare:
                 return "  Prepare";
             case statSlot::Record:
@@ -83,6 +87,10 @@ namespace Lumos
                 return "Application FixedUpdate and every frame Update";
             case statSlot::BuildRenderData:
                 return "How long LumosEngine::render() takes to build renderdata that is passed to renderer";
+            case statSlot::ForBuildCamera:
+                return "How long it takes to build camera data";
+            case statSlot::ForBuildEntities:
+                return "how long it takes to build meshinstance data for all entities";
             case statSlot::Prepare:
                 return "How long Renderer::prepareFrame() takes";
             case statSlot::Record:

@@ -775,7 +775,7 @@ namespace Lumos
 
     static void prepareFrame(Renderer& renderer, const RenderData& renderdata)
     {
-        if (renderer.m_cubecount > MAXMESHINSTANCES) {
+        if (renderdata.cubes.size() > MAXMESHINSTANCES) {
             ConsoleLogger logger;
             LS_LOG_ERROR(logger, std::format("{} cubes, only first {} are drawn", renderdata.cubes.size(), MAXMESHINSTANCES));
         }
@@ -785,11 +785,12 @@ namespace Lumos
         if (renderer.m_cubecount > 0 ) {
             std::span<GpuMeshInstance> meshinstancespan = 
                 mappedSpan<GpuMeshInstance>(renderer.m_framedata[renderer.m_frameindex].meshinstancebuffer, renderer.m_cubecount);
-            for (size_t i = 0; i < renderdata.cubes.size(); ++i) {
+            for (size_t i = 0; i < renderer.m_cubecount; ++i) {
                 const MeshInstance& cube = renderdata.cubes[i];
                 meshinstancespan[i] = GpuMeshInstance{
                     .model = cube.model,
-                    .normalmatrix = glm::transpose(glm::inverse(cube.model)),
+                    .normalmatrix = Math::normalMatrix(cube.model),
+                    // .normalmatrix = glm::transpose(glm::inverse(cube.model)),
                     .color = cube.color,
                     .params = {cube.emissive, 0.0f, 0.0f, 0.0f},
                     .indices = cube.indices

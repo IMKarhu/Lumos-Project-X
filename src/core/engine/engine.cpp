@@ -149,29 +149,37 @@ namespace Lumos
         {
             ScopedTimer timer(m_sample[statSlot::BuildRenderData]);
             CameraData camera;
-            for (auto [ent, cam] : ecs.each<Camera>()) {
-                camera.target = cam.target;
-                camera.distance = cam.distance;
-                camera.pitch = cam.pitch;
-                camera.yaw = cam.yaw;
-                camera.fov = cam.fov;
-                camera.znear = cam.znear;
-                camera.zfar = cam.zfar;
+            {
+                ScopedTimer timer(m_sample[statSlot::ForBuildCamera]);
+                for (auto [ent, cam] : ecs.each<Camera>()) {
+                    camera.target = cam.target;
+                    camera.distance = cam.distance;
+                    camera.pitch = cam.pitch;
+                    camera.yaw = cam.yaw;
+                    camera.fov = cam.fov;
+                    camera.znear = cam.znear;
+                    camera.zfar = cam.zfar;
+                }
             }
 
-            m_cubes.clear();
-            for (auto [ent, cubemesh, transform] : ecs.each<CubeMesh, Transform>()) {
-                m_cubes.push_back({
-                        .model = Math::modelMatrix(transform.position, transform.rotation, transform.scale),
+            const u32 count = ecs.entityCountFromSmallestPool<CubeMesh, Transform>();
+            std::span<MeshInstance> cubes = m_framearena.array<MeshInstance>(count);
+            u32 i = 0;
+            {
+                ScopedTimer timer(m_sample[statSlot::ForBuildEntities]);
+                for (auto [ent, cubemesh, transform] : ecs.each<CubeMesh, Transform>()) {
+                    cubes[i] = {
+                        .model = Math::modelMatrix2(transform.position, transform.rotation, transform.scale),
                         .color = cubemesh.color,
                         .emissive = cubemesh.emissive
-                        });
-
+                    };
+                    ++i;
+                }
             }
 
             renderdata = {
                 .cameradata = camera,
-                .cubes = m_cubes,
+                .cubes = cubes.first(i),
                 .debuglines = m_debugdraw.vertices()
             };
         }

@@ -107,6 +107,9 @@ namespace Lumos::World
         ComponentPool<T>* getComponentPool() const;
 
         template<typename... components>
+        u32 entityCountFromSmallestPool() const;
+
+        template<typename... components>
         auto view() const;
 
         template<typename... components>
@@ -157,6 +160,18 @@ namespace Lumos::World
     ComponentPool<T>* Ecs::getComponentPool() const {
         return static_cast<ComponentPool<T>*>(m_componentpools[componentId<T>()]);
     };
+
+    template<typename... components>
+    u32 Ecs::entityCountFromSmallestPool() const {
+        u32 smallest = m_alivecount;
+        for (const IComponentPool* pool : {m_componentpools[componentId<components>()]...}) {
+            if (!pool) {
+                return 0;
+            }
+            smallest = std::min(smallest, pool->size());
+        }
+        return smallest;
+    }
 
     template<typename... components>
     auto Ecs::view() const {
