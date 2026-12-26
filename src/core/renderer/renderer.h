@@ -104,7 +104,7 @@ namespace Lumos
     VulkanCtx vulkanContext(const Renderer& renderer);
     void vulkanWaitIdle(Renderer& renderer);
 
-    u32 registerTexture(Renderer& renderer, const Image& image);
+    void writeTexture(Renderer& renderer, u32 index, const Image& image);
     u32 registerSampler(Renderer& renderer, VkSampler sampler);
 
     [[nodiscard]] bool createStagingBuffer(Device& device, Buffer& buffer, VkDeviceSize buffersize, const void* data);

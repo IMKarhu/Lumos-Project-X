@@ -1,32 +1,39 @@
 #pragma once
-#include "resource.h"
 #include "renderer/image.h"
-#include <filesystem>
+#include <span>
 
 namespace Lumos
 {
-    class Device;
-    class Texture : public Resource
+    namespace Allocators
     {
-    public:
-        Texture(const std::string& id, const std::filesystem::path& filepath);
-        ~Texture() override;
+        class Arena;
+    }
+    struct Device;
+    struct Renderer;
 
-        [[nodiscard]] const Image& image() const;
-        [[nodiscard]] VkSampler sampler() const;
-        const uint32_t width() const;
-        const uint32_t height() const;
-
-        bool loadResource(ResourceManager& manager) override;
-        bool unloadResource() override;
-    private:
-        std::filesystem::path m_filepath;
-        uint32_t m_width = 0;
-        uint32_t m_height = 0;
-        uint32_t m_textureindex = 0;
-        uint32_t m_samplerindex = 0;
-        Image m_image;
-        VkSampler m_sampler = VK_NULL_HANDLE;
-        Device* m_device = nullptr;
+    struct TextureHandle
+    {
+        u32 index = 0;
     };
+
+    struct Texture
+    {
+        Image m_image;
+        u32 m_samplerindex = 0;
+        const char* m_path = nullptr;
+    };
+
+    struct TextureStorage
+    {
+        Renderer* m_renderer = nullptr;
+        Allocators::Arena* m_arena = nullptr;
+        std::span<Texture> m_textures;
+        u32 m_count = 0;
+    };
+
+    [[nodiscard]] bool createTextureStorage(TextureStorage& storage, Renderer& renderer, Allocators::Arena& arena);
+    void destroyTextureStorage(TextureStorage& storage);
+
+    bool loadTexture(TextureStorage& storage, const char* path, TextureHandle& handle);
+    const Texture& getTexture(const TextureStorage& storage, TextureHandle handle);
 } //namespace Lumos

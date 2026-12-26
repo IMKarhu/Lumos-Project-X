@@ -1,4 +1,5 @@
 #pragma once
+#include "types.h"
 #include <cstdint>
 #include <array>
 #include <string>
@@ -11,18 +12,18 @@ namespace Lumos
         struct Type
         {
             VkMemoryPropertyFlags flags = 0;
-            uint32_t heap = 0;
-            uint32_t count = 0;
-            uint32_t bytes = 0;
-            uint32_t peakcount = 0;
-            uint32_t peakbytes = 0;
+            u32 heap = 0;
+            u32 count = 0;
+            u32 bytes = 0;
+            u32 peakcount = 0;
+            u32 peakbytes = 0;
         };
         std::array<Type, VK_MAX_MEMORY_TYPES> types{};
-        uint32_t typecount = 0;
-        uint32_t totalcount = 0;
-        uint32_t peaktotalcount = 0;
-        uint32_t totalbytes = 0;
-        uint32_t maxallocations = 0;
+        u32 typecount = 0;
+        u32 totalcount = 0;
+        u32 peaktotalcount = 0;
+        u32 totalbytes = 0;
+        u32 maxallocations = 0;
     };
 
     inline std::string memoryFlagsString(VkMemoryPropertyFlags flags)

@@ -2,15 +2,14 @@
 #include "memory/arena.h"
 #include "memory/arenaresource.h"
 #include "types.h"
-#include "resources/resourcemanager.h"
 #include "windowing/window.h"
 #include "windowing/events.h"
 #include "windowing/input.h"
 #include "renderer/renderer.h"
 #include "renderer/debugdraw.h"
+#include "resources/texture.h"
 #include "framestats.h"
 #include "ecs/ecs.h"
-#include <optional>
 #include <string_view>
 #include <chrono>
 
@@ -39,7 +38,6 @@ namespace Lumos
         const Allocators::Arena& engineArena() const;
         const Allocators::Arena& swapchainArena() const;
         std::pmr::memory_resource* frameResource();
-        ResourceManager* resourceManager();
         Window* window() const;
         const Input& input() const;
         DebugDraw& debugDraw();
@@ -74,7 +72,7 @@ namespace Lumos
 
         Window* m_window = nullptr;
         Renderer* m_renderer = nullptr;
-        std::optional<ResourceManager> m_resourcemanager;
+        TextureStorage m_textures;
         EventBus m_eventbus;
         Input m_input;
         DebugDraw m_debugdraw;

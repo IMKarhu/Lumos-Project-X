@@ -1,171 +1,198 @@
 #include "texture.h"
 #include <memory>
-#include <print>
 #include "renderer/renderer.h"
-#include "resourcemanager.h"
 #include "engine/logging.h"
+#include "memory/arenascope.h"
 #include "ktx.h"
 #include "ktxvulkan.h"
+#include <cassert>
 
 namespace Lumos
 {
-    namespace
+    struct KtxDelete
     {
-        struct KtxDelete
-        {
-            void operator()(ktxTexture* tex) const {
-                ktxTexture_Destroy(tex);
-            }
-        };
-        using ktxPtr = std::unique_ptr<ktxTexture, KtxDelete>;
-    }
+        void operator()(ktxTexture* tex) const {
+            ktxTexture_Destroy(tex);
+        }
+    };
+    using ktxPtr = std::unique_ptr<ktxTexture, KtxDelete>;
 
-    Texture::Texture(const std::string& id, const std::filesystem::path& filepath)
-        : Resource(id)
-        , m_filepath(filepath) {}
-
-
-    Texture::~Texture()
+    static ktxTexture* openKtx(const char* path)
     {
-        unload();
-    }
-
-    const Image& Texture::image() const
-    {
-        return m_image;
-    }
-    VkSampler Texture::sampler() const
-    {
-        return m_sampler;
-    }
-
-    const uint32_t Texture::width() const
-    {
-        return m_width;
-    }
-
-    const uint32_t Texture::height() const
-    {
-        return m_height;
-    }
-
-    bool Texture::loadResource(ResourceManager& manager)
-    {
-        Renderer& renderer = manager.renderer();
-        m_device = &renderer.m_device;
-        const std::string filepath = m_filepath.string();
         ktxTexture* texture = nullptr;
-        const KTX_error_code ktxresult = ktxTexture_CreateFromNamedFile(filepath.c_str(),
+        const KTX_error_code ktxresult = ktxTexture_CreateFromNamedFile(path,
                 KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
                 &texture);
 
         if (ktxresult != KTX_SUCCESS) {
-            std::println("failed to load ktx texture {}: {}", filepath, ktxErrorString(ktxresult));
-            return false;
-        }
-        ktxPtr ktx{texture};
-        std::println("texture size: {}x{}", texture->baseWidth, texture->baseHeight);
-        if (ktx->classId == ktxTexture2_c) {
-            auto* ktx2 = reinterpret_cast<ktxTexture2*>(ktx.get());
-            if (ktxTexture2_NeedsTranscoding(ktx2)) {
-                if (const KTX_error_code result = ktxTexture2_TranscodeBasis(ktx2, KTX_TTF_RGBA32, 0);
-                        result != KTX_SUCCESS) {
-                    std::println("failed to transcode texture: {}", ktxErrorString(result));
-                    return false;
-                }
-
-            }
-        }
-        VkFormat format = ktxTexture_GetVkFormat(ktx.get());
-        if (format == VK_FORMAT_UNDEFINED) {
             ConsoleLogger logger;
-            LS_LOG_ERROR(logger, std::format("no vulkan format: {}", filepath));
-            return false;
+            LS_LOG_ERROR(logger, std::format("failed to load ktx texture {}: {}", path, ktxErrorString(ktxresult)));
+            return nullptr;
         }
-        const uint32_t levels = ktx->numLevels;
-        const uint32_t layers = ktx->numLayers;
-        Buffer staging;
-        if (!createStagingBuffer(*m_device, staging, ktxTexture_GetDataSize(ktx.get()), ktxTexture_GetData(ktx.get()))) {
-            destroyBuffer(*m_device, staging);
+        return texture;
+    }
+
+    static bool transcode(ktxTexture* ktx, const char* path)
+    {
+        if (ktx->classId != ktxTexture2_c) {
+            return true;
+        }
+        ktxTexture2* ktx2 = reinterpret_cast<ktxTexture2*>(ktx);
+        if (!ktxTexture2_NeedsTranscoding(ktx2)) {
+            return true;
+        }
+        if (const KTX_error_code result = ktxTexture2_TranscodeBasis(ktx2, KTX_TTF_RGBA32, 0);
+                result != KTX_SUCCESS) {
             ConsoleLogger logger;
-            LS_LOG_ERROR(logger, "failed to create staging buffer for texture");
+            LS_LOG_ERROR(logger, std::format("failed to transcode texture: {}", ktxErrorString(result)));
             return false;
         }
-        VkImageViewType viewtype = VK_IMAGE_VIEW_TYPE_2D;
-        MipMapMode mipmapmode = MipMapMode::Nearest;
-        float maxlod = 0.0f;
-        if (ktx->isCubemap) {
-            viewtype = VK_IMAGE_VIEW_TYPE_CUBE;
-        } else if (layers > 1) {
-            viewtype = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-            mipmapmode = MipMapMode::Linear;
-            maxlod = VK_LOD_CLAMP_NONE;
-        }
-        uint32_t width = texture->baseWidth;
-        uint32_t height = texture->baseHeight;
-
-        ImageDescription desc {
-            .width = width,
-            .height = height,
-            .format = format,
-            .usageflags = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            .miplevels = levels,
-            .arraylayers = layers,
-            .viewtype = viewtype,
-            .flags = static_cast<VkImageCreateFlags>(ktx->isCubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0)
-        };
-        Image image;
-        if (!createImage(*m_device, image, desc)) {
-            destroyBuffer(*m_device, staging);
-            ConsoleLogger logger;
-            LS_LOG_ERROR(logger, "failed to create image in texture");
-            return false;
-        }
-        std::vector<VkDeviceSize> offsets(levels);
-        for (uint32_t i = 0; i < levels; ++i) {
-            ktx_size_t offset = 0;
-            ktxTexture_GetImageOffset(ktx.get(), i, 0, 0, &offset);
-            offsets[i] = offset;
-        }
-        transitionImageLayout(renderer, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        copyBufferToImage(renderer, staging, image, levels, offsets);
-        transitionImageLayout(renderer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        SamplerDescription samplerdesc {
-            .minfilter = FilterMode::Nearest,
-            .magfilter = FilterMode::Nearest,
-            .mipmapmode = mipmapmode,
-            .addressmodeu = AddressMode::ClampToEdge,
-            .addressmodev = AddressMode::ClampToEdge,
-            .addressmodew = AddressMode::ClampToEdge,
-            .enableanisotropy = false,
-            .maxlod = maxlod
-        };
-        VkSampler sampler = VK_NULL_HANDLE;
-        if (!getSampler(*m_device, renderer.m_samplercache, sampler, samplerdesc)) {
-            destroyImage(*m_device, image);
-            ConsoleLogger logger;
-            LS_LOG_ERROR(logger, "failed to get or create sampler for texture");
-            return false;
-        }
-
-        destroyBuffer(*m_device, staging);
-        m_image = image;
-        m_sampler = sampler;
-        m_width = width;
-        m_height = height;
-        m_textureindex = registerTexture(renderer, m_image);
-        m_samplerindex = registerSampler(renderer, m_sampler);
-
         return true;
     }
 
-    bool Texture::unloadResource()
+    static bool uploadImage(Renderer& renderer, ktxTexture* ktx, VkFormat format, Image& image)
     {
-        destroyImage(*m_device, m_image);
-        // Do we need to "unload" anything here?
-        // images destructor should be called automatically
-        // when textures destructor is called
+        Allocators::ArenaScope scope(*renderer.m_scratch);
+        std::span<VkDeviceSize> offsets = renderer.m_scratch->array<VkDeviceSize>(ktx->numLevels);
+        if (offsets.empty()) {
+            return false;
+        }
+
+        for (u32 i = 0; i < offsets.size(); ++i) {
+            ktx_size_t offset = 0;
+            ktxTexture_GetImageOffset(ktx, i, 0, 0, &offset);
+            offsets[i] = offset;
+        }
+
+        const ImageDescription desc {
+            .width = ktx->baseWidth,
+            .height = ktx->baseHeight,
+            .format = format,
+            .usageflags = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            .miplevels = ktx->numLevels
+        };
+
+        if (!createImage(renderer.m_device, image, desc)) {
+            return false;
+        }
+
+        Buffer staging;
+        if (!createStagingBuffer(renderer.m_device, staging, ktxTexture_GetDataSize(ktx), ktxTexture_GetData(ktx))) {
+            destroyImage(renderer.m_device, image);
+            return false;
+        }
+
+        transitionImageLayout(renderer, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        copyBufferToImage(renderer, staging, image, ktx->numLevels, offsets);
+        transitionImageLayout(renderer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        destroyBuffer(renderer.m_device, staging);
         return true;
+    }
+
+    static bool createTexture(Renderer& renderer, ktxTexture* ktx, const char* path, Texture& texture)
+    {
+        if (ktx->numDimensions != 2 || ktx->isArray || ktx->isCubemap) {
+            ConsoleLogger logger;
+            LS_LOG_ERROR(logger, std::format("{}: only normal 2D textures are supported", path));
+            return false;
+        }
+
+        if (!transcode(ktx, path)) {
+            return false;
+        }
+
+        const VkFormat format = ktxTexture_GetVkFormat(ktx);
+        if (format == VK_FORMAT_UNDEFINED) {
+            ConsoleLogger logger;
+            LS_LOG_ERROR(logger, std::format("{}: no vulkan format", path));
+            return false;
+        }
+
+        VkSampler sampler = VK_NULL_HANDLE;
+        if (!getSampler(renderer.m_device, renderer.m_samplercache, sampler, { .maxlod = VK_LOD_CLAMP_NONE })) {
+            ConsoleLogger logger;
+            LS_LOG_ERROR(logger, std::format("{}: failed to get sampler", path));
+            return false;
+        }
+
+        if (!uploadImage(renderer, ktx, format, texture.m_image)) {
+            ConsoleLogger logger;
+            LS_LOG_ERROR(logger, std::format("{}: failed to upload image", path));
+            return false;
+        }
+        texture.m_samplerindex = registerSampler(renderer, sampler);
+        return true;
+    }
+
+    bool createTextureStorage(TextureStorage& storage, Renderer& renderer, Allocators::Arena& arena)
+    {
+        storage.m_renderer = &renderer;
+        storage.m_arena = &arena;
+        storage.m_textures = arena.array<Texture>(renderer.m_config.maxtextures);
+        return !storage.m_textures.empty();
+    }
+
+    void destroyTextureStorage(TextureStorage& storage)
+    {
+        if (storage.m_count == 0) {
+            return;
+        }
+
+        vulkanWaitIdle(*storage.m_renderer);
+        for (Texture& tex : storage.m_textures.first(storage.m_count)) {
+            destroyImage(storage.m_renderer->m_device, tex.m_image);
+        }
+        storage = {};
+    }
+
+    bool loadTexture(TextureStorage& storage, const char* path, TextureHandle& handle)
+    {
+        handle = {};
+        for (u32 i = 0; i < storage.m_count; ++i) {
+            if (std::strcmp(storage.m_textures[i].m_path, path) == 0) {
+                handle.index = i;
+                return true;
+            }
+        }
+        if (storage.m_count == storage.m_textures.size()) {
+            ConsoleLogger logger;
+            LS_LOG_ERROR(logger, std::format("{}: every texture slot is in use", path));
+            return false;
+        }
+
+        ktxTexture* ktx = openKtx(path);
+        if (!ktx) {
+            return false;
+        }
+
+        Texture texture;
+        const bool success = createTexture(*storage.m_renderer, ktx, path, texture);
+        ktxTexture_Destroy(ktx);
+        if (!success) {
+            return false;
+        }
+
+        const size_t length = std::strlen(path) + 1;
+        std::span<char> copystring = storage.m_arena->array<char>(length);
+        if (copystring.empty()) {
+            ConsoleLogger logger;
+            LS_LOG_ERROR(logger, std::format("{}: engine arena is full", path));
+            destroyImage(storage.m_renderer->m_device, texture.m_image);
+            return false;
+        }
+
+        std::memcpy(copystring.data(), path, length);
+        texture.m_path = copystring.data();
+
+        handle.index = storage.m_count++;
+        storage.m_textures[handle.index] = texture;
+        writeTexture(*storage.m_renderer, handle.index, texture.m_image);
+        return true;
+    }
+
+    const Texture& getTexture(const TextureStorage& storage, TextureHandle handle)
+    {
+        assert(handle.index < storage.m_count);
+        return storage.m_textures[handle.index];
     }
 } //namespace Lumos

@@ -1,11 +1,6 @@
 target_sources(lumos_core
     PRIVATE
         json.hpp
-        resource.cpp
-        resource.h
-        resourcehandle.h
-        resourcemanager.cpp
-        resourcemanager.h
         texture.cpp
         texture.h
 )

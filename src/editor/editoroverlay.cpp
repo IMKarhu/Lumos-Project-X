@@ -170,10 +170,7 @@ namespace Lumos::Editor
             m_engine.stepOnce();
         }
         ImGui::EndDisabled();
-        float scale = static_cast<float>(m_engine.timeScale());
-        if (ImGui::SliderFloat("Time Scale", &scale, 0.0f, 2.0f)) {
-            m_engine.setTimeScale(scale);
-        }
+        ImGui::SameLine();
         bool vsync = m_engine.vsync();
         if (ImGui::Checkbox("VSync", &vsync)) {
             m_engine.setVsync(vsync);
@@ -291,7 +288,7 @@ namespace Lumos::Editor
         ImGui::Begin("Arenas", &m_showarenas);
         if (ImGui::BeginTable("arenas", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
             ImGui::TableSetupColumn("arena");
-            ImGui::TableSetupColumn("full", ImGuiTableColumnFlags_WidthFixed, 200.0f);
+            ImGui::TableSetupColumn("percent used", ImGuiTableColumnFlags_WidthFixed, 200.0f);
             ImGui::TableSetupColumn("used");
             ImGui::TableSetupColumn("committed");
             ImGui::TableSetupColumn("reserved");

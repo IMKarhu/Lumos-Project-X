@@ -17,7 +17,6 @@ namespace Lumos
 
     LumosEngine::~LumosEngine()
     {
-        m_resourcemanager.reset();
         if (m_renderer) {
             destroyRenderer(*m_renderer);
         }
@@ -53,12 +52,16 @@ namespace Lumos
                 return m_initialized;
             }
 
-            m_resourcemanager.emplace(*m_renderer);
-            auto checkboard = m_resourcemanager->load<Lumos::Texture>("default_checkerboard",
-                    std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"defaultcheckerboard.ktx2");
-            // auto test = m_resourcemanager->load<Lumos::Texture>("testres",
-            //         std::filesystem::path(LUMOS_ASSET_DIR)/"testjsons"/"testsprite.ktx2");
+            if (!createTextureStorage(m_textures, *m_renderer, m_arena)) {
+                m_initialized = false;
+                return m_initialized;
+            }
 
+            TextureHandle defaultcheckerboard;
+            if (!loadTexture(m_textures, LUMOS_ASSET_DIR "/testjsons/defaultcheckerboard.ktx2", defaultcheckerboard)) {
+                m_initialized = false;
+                return m_initialized;
+            }
             m_initialized = true;
 
         }
@@ -250,11 +253,6 @@ namespace Lumos
     std::pmr::memory_resource* LumosEngine::frameResource()
     {
         return &m_frameresource;
-    }
-
-    ResourceManager* LumosEngine::resourceManager()
-    {
-        return m_resourcemanager ? &*m_resourcemanager : nullptr;
     }
 
     const Input& LumosEngine::input() const

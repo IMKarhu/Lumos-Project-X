@@ -27,8 +27,8 @@ namespace Lumos
 {
     static constexpr u32 MAXMESHINSTANCES = 10000;
     static constexpr u32 MAXDEBUGVERTICES = 65536;
-    static constexpr u32 MAXBINDLESSTEXTURES = 1024;
-    static constexpr u32 MAXBINDLESSSAMPLERS = 16;
+    // static constexpr u32 MAXBINDLESSTEXTURES = 1024;
+    // static constexpr u32 MAXBINDLESSSAMPLERS = 16;
 
     struct CameraUBO
     {
@@ -168,9 +168,9 @@ namespace Lumos
 
         const std::array<VkDescriptorSetLayoutBinding, 2> bindingss {{
             { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
-              .descriptorCount = MAXBINDLESSSAMPLERS, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
+              .descriptorCount = renderer.m_config.maxsamplers, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
             { .binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-              .descriptorCount = MAXBINDLESSTEXTURES, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
+              .descriptorCount = renderer.m_config.maxtextures, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT },
         }};
         constexpr VkDescriptorBindingFlags bindlessflags =
             VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
@@ -215,8 +215,8 @@ namespace Lumos
         }
 
         const std::array<VkDescriptorPoolSize, 2> bindlesspool {{
-            { VK_DESCRIPTOR_TYPE_SAMPLER, MAXBINDLESSSAMPLERS },
-            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, MAXBINDLESSTEXTURES },
+            { VK_DESCRIPTOR_TYPE_SAMPLER, renderer.m_config.maxsamplers },
+            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, renderer.m_config.maxtextures },
         }};
         VkDescriptorPoolCreateInfo bindlesspoolinfo {
              .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -929,7 +929,7 @@ namespace Lumos
         renderer.m_framedata = arena.array<FrameData>(config.framesinflight);
         renderer.m_camerasets = arena.array<VkDescriptorSet>(config.framesinflight);
         renderer.m_meshinstancesets = arena.array<VkDescriptorSet>(config.framesinflight);
-        renderer.m_bindlesssamplers = arena.array<VkSampler>(MAXBINDLESSSAMPLERS);
+        renderer.m_bindlesssamplers = arena.array<VkSampler>(config.maxsamplers);
 
         if (renderer.m_bindlesssamplers.empty()) {
             ConsoleLogger logger;
@@ -1112,15 +1112,9 @@ namespace Lumos
         vkDeviceWaitIdle(renderer.m_device.m_handle);
     }
 
-    u32 registerTexture(Renderer& renderer, const Image& image)
+    void writeTexture(Renderer& renderer, u32 index, const Image& image)
     {
-        if (renderer.m_nexttextureidx == MAXBINDLESSTEXTURES) {
-            ConsoleLogger logger;
-            LS_LOG_ERROR(logger, "too many textures, using the first one instead");
-            return 0;
-        }
-
-        const u32 index = renderer.m_nexttextureidx++;
+        assert(index < renderer.m_config.maxtextures);
         VkDescriptorImageInfo info {
             .imageView = image.m_view,
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
@@ -1135,7 +1129,6 @@ namespace Lumos
             .pImageInfo = &info
         };
         vkUpdateDescriptorSets(renderer.m_device.m_handle, 1, &write, 0, nullptr);
-        return index;
     }
 
     u32 registerSampler(Renderer& renderer, VkSampler sampler)
@@ -1146,7 +1139,7 @@ namespace Lumos
             }
         }
 
-        if (renderer.m_bindlesssamplercount == MAXBINDLESSSAMPLERS) {
+        if (renderer.m_bindlesssamplercount == renderer.m_config.maxsamplers) {
             ConsoleLogger logger;
             LS_LOG_ERROR(logger, "too many samplers, using the first one instead");
             return 0;
