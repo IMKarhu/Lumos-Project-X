@@ -1,21 +1,20 @@
 #pragma once
-#include <cstdint>
-#include <vector>
-#include <memory>
 #include <optional>
+#include <span>
+#include <vulkan/vulkan.h>
 
 #include "types.h"
+#include "device.h"
+#include "swapchain.h"
 #include "rendererconfig.h"
 #include "renderdata.h"
-#include "engine/logging.h"
-#include "vkunique.h"
+#include "pipeline.h"
+#include "memory/arena.h"
 #include "buffer.h"
 #include "image.h"
 #include "sampler.h"
 #include "renderstats.h"
 #include "gputimer.h"
-#include "memorystats.h"
-#include <vulkan/vulkan.h>
 
 namespace Lumos
 {
@@ -38,142 +37,52 @@ namespace Lumos
      * Forward declarations
      */
     struct Window;
-    class Device;
-    class SwapChain;
-    class GraphicsPipeline;
     class Overlay;
 
-    class Renderer
+    struct FrameData
     {
-    public:
-        /*
-         * RendererConfig, configures app name, framesinflight, and wether validation layers are active
-         */
-        explicit Renderer(Window& window, const RendererConfig& config = {});
-        ~Renderer();
-        Renderer(const Renderer&) = delete;
-        Renderer& operator=(const Renderer&) = delete;
+        VkCommandBuffer cmdbuf = VK_NULL_HANDLE;
+        VkSemaphore imageavailablesemaphore = VK_NULL_HANDLE;
+        VkFence inflightfence = VK_NULL_HANDLE;
+        Buffer camerabuffer;
+        Buffer meshinstancebuffer;
+        Buffer debugvertexbuffer;
+    };
 
-        RenderStats render(const RenderData& renderdata);
-        void waitIdle();
-        void windowResized(bool resized);
-        bool initialized() const;
-        void cleanup();
-        uint32_t registerTexture(const Image& image);
-        uint32_t registerSampler(VkSampler sampler);
-        VulkanCtx context() const;
-        void setOverlay(Overlay* overlay);
-        void setvSync(bool enabled);
-        bool vsync() const;
-        const DeviceMemoryStats& memoryStats() const;
-        Device& device();
-
-        // std::expected<Image, VkResult> createImage(const ImageDescription& desc);
-        bool createStagingBuffer(Buffer& buffer, VkDeviceSize bufsize, void* data);
-        /*
-         * gets a sampler from cache if it exists.
-         * otherwise creates a sampler, and stores it into a cache
-         * sampler get from cache are non owned by resource.
-         */
-        std::expected<VkSampler, VkResult> getOrCreate(const SamplerDescription& desc);
-        void transitionImageLayout(VkImage image,
-                                   VkFormat format,
-                                   VkImageLayout oldlayout,
-                                   VkImageLayout newlayout);
-        void transitionImageLayout(const Image& image,
-                                   VkImageLayout oldlayout,
-                                   VkImageLayout newlayout);
-        void copyBufferToImage(const Buffer& buffer, const Image& image, u32 levelcount, std::span<const VkDeviceSize> leveloffsets);
-    private:
-        bool beginFrame(RenderStats& stats);
-        void endFrame(RenderStats& stats);
-        void beginSwapchainRendering(VkCommandBuffer cmdbuf);
-        void endSwapchainRendering(VkCommandBuffer cmdbuf);
-        void transitionImage(VkCommandBuffer cmdbuf, VkImage image,
-                             VkImageAspectFlags aspect,
-                             VkImageLayout oldlayout, VkImageLayout newlayout,
-                             VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
-                             VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst);
-        void transitionImage(VkCommandBuffer cmdbuf, Image& image,
-                             VkImageAspectFlags aspect,
-                             VkImageLayout oldlayout, VkImageLayout newlayout,
-                             VkPipelineStageFlags2 stagesrc, VkPipelineStageFlags2 stagedst,
-                             VkAccessFlags2 accesssrc, VkAccessFlags2 accessdst);
-
-        void recordCommands(VkCommandBuffer cmdbuf, const RenderData& renderdata, RenderStats& stats);
-        void prepareFrame(VkCommandBuffer cmdbuf, const RenderData& renderdata);
-        VkCommandBuffer currentCommandBuffer() const;
-        VkCommandBuffer beginSingleTimeCommands();
-        void endSingleTimeCommands(VkCommandBuffer cmdbuf);
-        [[nodiscard]] bool createCommandPools();
-        void createCommandBuffers();
-        [[nodiscard]] bool createSyncObjects();
-        [[nodiscard]] bool createCameraBuffers();
-        [[nodiscard]] bool createCameraSetLayout();
-        [[nodiscard]] bool createDescriptorPool();
-        bool allocateCameraDescriptors();
-        void updateCameraSets();
-        void recreateSwapchain();
-        void createCubeMesh();
-        void createCubePipeline();
-        void createDebugPipeline();
-        bool createDeviceLocalBuffer(Buffer& buffer, const void* data, VkDeviceSize size, VkBufferUsageFlags usage);
-        void copyBuffer(Buffer& src, Buffer& dst, VkDeviceSize size);
-        void applyPendingVsync();
-        Window& m_window;
-        ConsoleLogger m_consolelogger;
-        std::unique_ptr<Device> m_device;
-        std::unique_ptr<SwapChain> m_swapchain;
-        RendererConfig m_config;
-        std::unique_ptr<SamplerCache> m_samplercache;
+    struct Renderer
+    {
+        Window* m_window = nullptr;
         Overlay* m_overlay = nullptr;
-        bool m_initialized = false;
-        bool m_framebufferresized = false;
-        bool m_framestarted = false;
-        std::optional<bool> m_pendingvsync;
-        GpuTimer m_gputimer;
-        GpuTimer::Results m_lastResults{};
+        Allocators::Arena* m_swapchainarena = nullptr;
+        Allocators::Arena* m_scratch = nullptr;
 
+        RendererConfig m_config;
+        Device m_device;
+        SwapChain m_swapchain;
+        SamplerCache m_samplercache;
+        GpuTimer m_gputimer;
+        GpuTimes m_gpuresults{};
+
+        bool m_failed = false; // if something breaks, engine should stop
+        bool m_framebufferresized = false;
+        std::optional<bool> m_pendingvsync;
         u32 m_frameindex = 0;
         u32 m_imageindex = 0;
-        static constexpr u32 MAXMESHINSTANCES = 10000;
-        static constexpr u32 MAXDEBUGVERTICES = 65536;
-        static constexpr u32 MAXBINDLESSTEXTURES = 1024;
-        static constexpr u32 MAXBINDLESSSAMPLERS = 16;
 
-        //current frame data
-        struct FrameData
-        {
-            VkCommandBuffer cmdbuf = VK_NULL_HANDLE;
-            VkSemaphore imageavailablesemaphore;
-            VkFence inflightfence;
-            Buffer camerabuffer;
-            Buffer meshinstancebuffer;
-            Buffer debugvertexbuffer;
-        };
-        std::vector<FrameData> m_framedata;
+        std::span<FrameData> m_framedata;
+        std::span<VkDescriptorSet> m_camerasets;
+        std::span<VkDescriptorSet> m_meshinstancesets;
         VkCommandPool m_commandpool = VK_NULL_HANDLE;
 
-        struct CameraUBO
-        {
-            glm::mat4 view = glm::mat4(1.0f);
-            glm::mat4 proj = glm::mat4(1.0f);
-            glm::mat4 viewproj = glm::mat4(1.0f);
-            glm::mat4 invviewproj = glm::mat4(1.0f);
-            glm::vec4 position;
-        };
-        VkDescriptorSetLayout m_camerasetlayout;
-        VkDescriptorPool m_descriptorpool;
-        std::vector<VkDescriptorSet> m_camerasets;
-        VkDescriptorPool m_bindlesspool;
+        VkDescriptorPool m_descriptorpool = VK_NULL_HANDLE;
+        VkDescriptorPool m_bindlesspool = VK_NULL_HANDLE;
+        VkDescriptorSetLayout m_camerasetlayout = VK_NULL_HANDLE;
+        VkDescriptorSetLayout m_meshinstancesetlayout = VK_NULL_HANDLE;
+        VkDescriptorSetLayout m_texturesetlayout = VK_NULL_HANDLE;
+        VkDescriptorSet m_textureset = VK_NULL_HANDLE;
         u32 m_nexttextureidx = 0;
-        std::vector<VkSampler> m_bindlesssamplers;
-
-        VkDescriptorSetLayout m_meshinstancesetlayout; // one storage buffer with the per-instance data
-        std::vector<VkDescriptorSet> m_meshinstancesets;
-
-        VkDescriptorSetLayout m_texturelayout;
-        VkDescriptorSet m_textureset;
+        std::span<VkSampler> m_bindlesssamplers;
+        u32 m_bindlesssamplercount = 0;
 
         VkFormat m_depthformat = VK_FORMAT_UNDEFINED;
         Image m_depthimage;
@@ -181,9 +90,24 @@ namespace Lumos
         Buffer m_cubevertexbuffer;
         Buffer m_cubeindexbuffer;
         u32 m_cubeindexcount = 0;
-        std::unique_ptr<GraphicsPipeline> m_cubepipeline;
-        std::unique_ptr<GraphicsPipeline> m_debugpipeline;
+        u32 m_cubecount = 0;
         u32 m_debugvertexcount = 0;
-
+        Pipeline m_cubepipeline;
+        Pipeline m_debugpipeline;
     };
+
+    [[nodiscard]] bool createRenderer(Renderer& renderer, Window& window, const RendererConfig& config, Allocators::Arena& arena, Allocators::Arena& swapchainarena, Allocators::Arena& scratch);
+    void destroyRenderer(Renderer& renderer);
+
+    RenderStats renderFrame(Renderer& renderer, const RenderData& renderdata);
+    void requestVsync(Renderer& renderer, bool enabled);
+    VulkanCtx vulkanContext(const Renderer& renderer);
+    void vulkanWaitIdle(Renderer& renderer);
+
+    u32 registerTexture(Renderer& renderer, const Image& image);
+    u32 registerSampler(Renderer& renderer, VkSampler sampler);
+
+    [[nodiscard]] bool createStagingBuffer(Device& device, Buffer& buffer, VkDeviceSize buffersize, const void* data);
+    void transitionImageLayout(Renderer& renderer, const Image& image, VkImageLayout oldlayout, VkImageLayout newlayout);
+    void copyBufferToImage(Renderer& renderer, const Buffer& buffer, const Image& image, u32 levelcount, std::span<const VkDeviceSize> leveloffsets);
 } //namespace Lumos

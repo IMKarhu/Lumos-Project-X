@@ -22,21 +22,21 @@ namespace Lumos
             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
         };
 
-        if (!VkCheck(vkCreateImage(device.device(), &info, nullptr, &image.m_handle))) {
+        if (!VkCheck(vkCreateImage(device.m_handle, &info, nullptr, &image.m_handle))) {
             destroyImage(device, image);
             return false;
         }
 
         image.m_description = imagedesc;
         VkMemoryRequirements memrequirements;
-        vkGetImageMemoryRequirements(device.device(), image.m_handle, &memrequirements);
+        vkGetImageMemoryRequirements(device.m_handle, image.m_handle, &memrequirements);
 
-        if (!device.allocateMemory(image.m_memory, memrequirements, imagedesc.properties)) {
+        if (!allocateMemory(device, image.m_memory, memrequirements, imagedesc.properties)) {
             destroyImage(device, image);
             return false;
         }
 
-        if (!VkCheck(vkBindImageMemory(device.device(), image.m_handle, image.m_memory.m_memory, 0))) {
+        if (!VkCheck(vkBindImageMemory(device.m_handle, image.m_handle, image.m_memory.m_memory, 0))) {
             destroyImage(device, image);
             return false;
         }
@@ -61,7 +61,7 @@ namespace Lumos
             }
         };
 
-        if (!VkCheck(vkCreateImageView(device.device(), &viewinfo, nullptr, &image.m_view))) {
+        if (!VkCheck(vkCreateImageView(device.m_handle, &viewinfo, nullptr, &image.m_view))) {
             destroyImage(device, image);
             return false;
         }
@@ -72,13 +72,13 @@ namespace Lumos
     void destroyImage(Device& device, Image& image)
     {
         if (image.m_view != VK_NULL_HANDLE) {
-            vkDestroyImageView(device.device(), image.m_view, nullptr);
+            vkDestroyImageView(device.m_handle, image.m_view, nullptr);
         }
 
         if (image.m_handle != VK_NULL_HANDLE) {
-            vkDestroyImage(device.device(), image.m_handle, nullptr);
+            vkDestroyImage(device.m_handle, image.m_handle, nullptr);
         }
-        device.freeMemory(image.m_memory);
+        freeMemory(device, image.m_memory);
         image = {};
     }
 

@@ -1,7 +1,8 @@
 #pragma once
 #include <glm/glm.hpp>
 #include <vulkan/vulkan.h>
-#include <vector>
+#include "types.h"
+#include <array>
 #include <cstddef>
 
 namespace Lumos
@@ -11,14 +12,14 @@ namespace Lumos
         glm::vec3 normals;
         glm::vec2 texcoord;
 
-        static VkVertexInputBindingDescription bindingDescription(uint32_t binding, VkVertexInputRate inputrate)
+        static VkVertexInputBindingDescription bindingDescription(u32 binding, VkVertexInputRate inputrate)
         {
             return {.binding = binding, .stride = sizeof(Vertex), .inputRate = inputrate};
         }
 
-        static std::vector<VkVertexInputAttributeDescription> attributeDescription()
+        static std::array<VkVertexInputAttributeDescription, 3> attributeDescription()
         {
-            std::vector<VkVertexInputAttributeDescription> description(3);
+            std::array<VkVertexInputAttributeDescription, 3> description{};
             description[0].binding = 0;
             description[0].location = 0;
             description[0].format = VK_FORMAT_R32G32B32_SFLOAT;

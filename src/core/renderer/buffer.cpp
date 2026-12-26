@@ -1,5 +1,4 @@
 #include "buffer.h"
-
 #include "device.h"
 #include "errorcheck.h"
 
@@ -18,26 +17,26 @@ namespace Lumos
             .sharingMode = VK_SHARING_MODE_EXCLUSIVE
         };
 
-        if(!VkCheck(vkCreateBuffer(device.device(), &bufferinfo, nullptr, &buffer.m_handle))) {
+        if(!VkCheck(vkCreateBuffer(device.m_handle, &bufferinfo, nullptr, &buffer.m_handle))) {
             return false;
         }
         buffer.m_size = buffersize;
 
         VkMemoryRequirements memrequirements;
-        vkGetBufferMemoryRequirements(device.device(), buffer.m_handle, &memrequirements);
+        vkGetBufferMemoryRequirements(device.m_handle, buffer.m_handle, &memrequirements);
 
-        if (!device.allocateMemory(buffer.m_memory, memrequirements, properties)) {
+        if (!allocateMemory(device, buffer.m_memory, memrequirements, properties)) {
             destroyBuffer(device, buffer);
             return false;
         }
 
-        if (!VkCheck(vkBindBufferMemory(device.device(), buffer.m_handle, buffer.m_memory.m_memory, 0))) {
+        if (!VkCheck(vkBindBufferMemory(device.m_handle, buffer.m_handle, buffer.m_memory.m_memory, 0))) {
             destroyBuffer(device, buffer);
             return false;
         }
 
         if (properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
-            if (!VkCheck(vkMapMemory(device.device(), buffer.m_memory.m_memory, 0, VK_WHOLE_SIZE, 0, &buffer.m_mappeddata))) {
+            if (!VkCheck(vkMapMemory(device.m_handle, buffer.m_memory.m_memory, 0, VK_WHOLE_SIZE, 0, &buffer.m_mappeddata))) {
                 destroyBuffer(device, buffer);
                 return false;
             }
@@ -48,9 +47,9 @@ namespace Lumos
     void destroyBuffer(Device& device, Buffer& buffer)
     {
         if (buffer.m_handle != VK_NULL_HANDLE) {
-            vkDestroyBuffer(device.device(), buffer.m_handle, nullptr);
+            vkDestroyBuffer(device.m_handle, buffer.m_handle, nullptr);
         }
-        device.freeMemory(buffer.m_memory);
+        freeMemory(device, buffer.m_memory);
         buffer = {};
     }
 } //namespace Lumos

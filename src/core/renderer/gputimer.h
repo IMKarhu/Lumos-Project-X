@@ -1,15 +1,13 @@
 #pragma once
-#include <array>
-#include <vector>
-#include <cstdint>
 #include <vulkan/vulkan.h>
-#include "vkunique.h"
+#include "types.h"
+#include <array>
 
 namespace Lumos
 {
-    class Device;
+    struct Device;
 
-    enum class Scope : uint8_t
+    enum class Scope : u8
     {
         Frame,
         Scene,
@@ -17,26 +15,22 @@ namespace Lumos
         Count
     };
 
-    inline constexpr uint32_t GPUSCOPECOUNT = static_cast<uint32_t>(Scope::Count);
+    inline constexpr u32 GPUSCOPECOUNT = static_cast<u32>(Scope::Count);
+    static constexpr u32 QUERIESPERFRAME = GPUSCOPECOUNT * 2;
+    using GpuTimes = std::array<f32, GPUSCOPECOUNT>;
 
-    class GpuTimer
+    struct GpuTimer
     {
-    public:
-        using Results = std::array<float, GPUSCOPECOUNT>;
-
-        void create(const Device& device, uint32_t framesinflight);
-        bool enabled() const;
-        void reset(VkCommandBuffer cmdbuf, uint32_t frameidx);
-        void begin(VkCommandBuffer cmdbuf, uint32_t frameidx, Scope scope);
-        void end(VkCommandBuffer cmdbuf, uint32_t frameidx, Scope scope);
-        bool collect(VkDevice device, uint32_t frameidx, Results& results);
-    private:
-        static constexpr uint32_t QUERIESPERFRAME = GPUSCOPECOUNT * 2;
-        UniqueQueryPool m_querypool;
-        std::vector<uint8_t> m_written;
-        uint64_t m_mask = 0;
-        double m_nspertick = 0.0;
-
-        uint32_t query(uint32_t frameidx, Scope scope, bool isend);
+        VkQueryPool m_querypool = VK_NULL_HANDLE;
+        u64 m_mask = 0;
+        f64 m_nspertick = 0.0;
     };
+
+    bool createGpuTimer(Device& device, GpuTimer& timer, u32 framesinflight);
+    void destroyGpuTimer(Device& device, GpuTimer& timer);
+    bool gpuTimerEnabled(const GpuTimer& timer);
+    void resetGpuTimer(GpuTimer& timer, VkCommandBuffer cmdbuf, u32 frameidx);
+    void beginGpuScope(GpuTimer& timer, VkCommandBuffer cmdbuf, u32 frameidx, Scope scope);
+    void endGpuScope(GpuTimer& timer, VkCommandBuffer cmdbuf, u32 frameidx, Scope scope);
+    bool collectGpuTimes(Device& device, GpuTimer& timer, u32 frameidx, GpuTimes& times);
 } // namespace Lumos

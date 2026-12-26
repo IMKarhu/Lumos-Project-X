@@ -9,8 +9,6 @@ target_sources(lumos_core
         device.cpp
         pipeline.h
         pipeline.cpp
-        pipelinebuilder.h
-        pipelinebuilder.cpp
         buffer.h
         buffer.cpp
         image.h

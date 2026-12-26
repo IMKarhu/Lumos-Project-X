@@ -1,7 +1,8 @@
 #include "sampler.h"
 #include "device.h"
+#include "engine/logging.h"
+#include "errorcheck.h"
 #include <cassert>
-#include <utility>
 
 namespace Lumos
 {
@@ -54,58 +55,63 @@ namespace Lumos
         }
     }
 
-    std::expected<Sampler, VkResult> Sampler::create(Device& device, const SamplerDescription& desc)
+    bool createSampler(Device& device, VkSampler& sampler, const SamplerDescription& description)
     {
         VkPhysicalDeviceProperties pdeviceproperties{};
-        vkGetPhysicalDeviceProperties(device.pdevice(), &pdeviceproperties);
+        vkGetPhysicalDeviceProperties(device.m_phandle, &pdeviceproperties);
         VkSamplerCreateInfo samplerinfo {
             .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-            .magFilter = filterHelper(desc.magfilter),
-            .minFilter = filterHelper(desc.minfilter),
-            .mipmapMode = mipmapmodeHelper(desc.mipmapmode),
-            .addressModeU = addressmodeHelper(desc.addressmodeu),
-            .addressModeV = addressmodeHelper(desc.addressmodev),
-            .addressModeW = addressmodeHelper(desc.addressmodew),
-            .anisotropyEnable = anisotropy(desc.enableanisotropy),
+            .magFilter = filterHelper(description.magfilter),
+            .minFilter = filterHelper(description.minfilter),
+            .mipmapMode = mipmapmodeHelper(description.mipmapmode),
+            .addressModeU = addressmodeHelper(description.addressmodeu),
+            .addressModeV = addressmodeHelper(description.addressmodev),
+            .addressModeW = addressmodeHelper(description.addressmodew),
+            .anisotropyEnable = anisotropy(description.enableanisotropy),
             .maxAnisotropy = pdeviceproperties.limits.maxSamplerAnisotropy,
             .compareEnable = VK_FALSE,
             .compareOp = VK_COMPARE_OP_ALWAYS,
             .minLod = 0.0f,
-            .maxLod = desc.maxlod,
+            .maxLod = description.maxlod,
             .borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
             .unnormalizedCoordinates = VK_FALSE
         };
 
-        auto sampler = createUnique<vkDestroySampler>(device.device(), vkCreateSampler, samplerinfo);
-        if (!sampler) {
-            return std::unexpected(sampler.error());
+        if (!VkCheck(vkCreateSampler(device.m_handle, &samplerinfo, nullptr, &sampler))) {
+            return false;
         }
-        return Sampler(std::move(*sampler), desc);
+        return true;
     }
 
-    VkSampler Sampler::sampler() const
+    bool getSampler(Device& device, SamplerCache& cache, VkSampler& sampler, const SamplerDescription& description)
     {
-        return m_sampler.handle();
+        for (u32 i = 0; i < cache.m_count; ++i) {
+            sampler = cache.m_samplers[i];
+            return true;
+        }
+
+        if (cache.m_count == SamplerCache::MAXSAMPLERS) {
+            ConsoleLogger logger;
+            LS_LOG_INFO(logger, "Sampler cache is full");
+            return false;
+        }
+
+        if (!createSampler(device, sampler, description)) {
+            return false;
+        }
+
+        cache.m_descriptions[cache.m_count] = description;
+        cache.m_samplers[cache.m_count] = sampler;
+        ++cache.m_count;
+        return true;
     }
 
-    Sampler::Sampler(UniqueSampler sampler, SamplerDescription desc)
-        : m_sampler{std::move(sampler)}
-        , m_desc(desc) {}
-
-
-        /*cache*/
-        SamplerCache::SamplerCache(Device& device) : m_device(&device) {}
-
-        std::expected<VkSampler, VkResult> SamplerCache::get(const SamplerDescription& desc)
-        {
-            if (auto it = m_samplers.find(desc); it != m_samplers.end()) {
-                return it->second.sampler();
-            }
-            auto sampler = Sampler::create(*m_device, desc);
-            if (!sampler) {
-                return std::unexpected(sampler.error());
-            }
-            auto [it, inserted] = m_samplers.emplace(desc, std::move(*sampler));
-            return it->second.sampler();
+    void destroySamplerCache(Device& device, SamplerCache& cache)
+    {
+        for (u32 i = 0; i < cache.m_count; ++i) {
+            vkDestroySampler(device.m_handle, cache.m_samplers[i], nullptr);
         }
+        cache = {};
+    }
+
 } //namespace Lumos

@@ -1,7 +1,9 @@
 #include "texture.h"
 #include <memory>
 #include <print>
+#include "renderer/renderer.h"
 #include "resourcemanager.h"
+#include "engine/logging.h"
 #include "ktx.h"
 #include "ktxvulkan.h"
 
@@ -50,7 +52,7 @@ namespace Lumos
     bool Texture::loadResource(ResourceManager& manager)
     {
         Renderer& renderer = manager.renderer();
-        m_device = &renderer.device();
+        m_device = &renderer.m_device;
         const std::string filepath = m_filepath.string();
         ktxTexture* texture = nullptr;
         const KTX_error_code ktxresult = ktxTexture_CreateFromNamedFile(filepath.c_str(),
@@ -83,7 +85,7 @@ namespace Lumos
         const uint32_t levels = ktx->numLevels;
         const uint32_t layers = ktx->numLayers;
         Buffer staging;
-        if (!renderer.createStagingBuffer(staging, ktxTexture_GetDataSize(ktx.get()), ktxTexture_GetData(ktx.get()))) {
+        if (!createStagingBuffer(*m_device, staging, ktxTexture_GetDataSize(ktx.get()), ktxTexture_GetData(ktx.get()))) {
             destroyBuffer(*m_device, staging);
             ConsoleLogger logger;
             LS_LOG_ERROR(logger, "failed to create staging buffer for texture");
@@ -113,7 +115,7 @@ namespace Lumos
             .flags = static_cast<VkImageCreateFlags>(ktx->isCubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0)
         };
         Image image;
-        if (!createImage(renderer.device(), image, desc)) {
+        if (!createImage(*m_device, image, desc)) {
             destroyBuffer(*m_device, staging);
             ConsoleLogger logger;
             LS_LOG_ERROR(logger, "failed to create image in texture");
@@ -125,9 +127,9 @@ namespace Lumos
             ktxTexture_GetImageOffset(ktx.get(), i, 0, 0, &offset);
             offsets[i] = offset;
         }
-        renderer.transitionImageLayout(image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        renderer.copyBufferToImage(staging, image, levels, offsets);
-        renderer.transitionImageLayout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        transitionImageLayout(renderer, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        copyBufferToImage(renderer, staging, image, levels, offsets);
+        transitionImageLayout(renderer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
         SamplerDescription samplerdesc {
             .minfilter = FilterMode::Nearest,
@@ -139,20 +141,21 @@ namespace Lumos
             .enableanisotropy = false,
             .maxlod = maxlod
         };
-        auto sampler = renderer.getOrCreate(samplerdesc);
-        if (!sampler) {
+        VkSampler sampler = VK_NULL_HANDLE;
+        if (!getSampler(*m_device, renderer.m_samplercache, sampler, samplerdesc)) {
+            destroyImage(*m_device, image);
             ConsoleLogger logger;
-            LS_LOG_VK_ERROR(logger, sampler.error());
+            LS_LOG_ERROR(logger, "failed to get or create sampler for texture");
             return false;
         }
 
         destroyBuffer(*m_device, staging);
         m_image = image;
-        m_sampler = *sampler;
+        m_sampler = sampler;
         m_width = width;
         m_height = height;
-        m_textureindex = renderer.registerTexture(m_image);
-        m_samplerindex = renderer.registerSampler(m_sampler);
+        m_textureindex = registerTexture(renderer, m_image);
+        m_samplerindex = registerSampler(renderer, m_sampler);
 
         return true;
     }

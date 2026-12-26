@@ -1,5 +1,6 @@
 #pragma once
 #include <vulkan/vulkan.h>
+#include "memory/arena.h"
 
 #include <optional>
 #include <vector>
@@ -11,18 +12,6 @@
 #include "memorystats.h"
 namespace Lumos
 {
-
-    struct QueueFamilyIndices
-    {
-        std::optional<uint32_t> graphicsFamily;
-        std::optional<uint32_t> presentFamily;
-
-        bool isComplete()
-        {
-            return graphicsFamily.has_value() && presentFamily.has_value();
-        }
-    };
-
     struct SwapChainSupportDetails
     {
         VkSurfaceCapabilitiesKHR capabilities;
@@ -32,60 +21,27 @@ namespace Lumos
 
     struct Window;
     class Buffer;
-    class Device
+
+    struct Device
     {
-    public:
-        explicit Device(Window& window, const RendererConfig config = {});
-        ~Device();
-
-        Device(const Device&) = delete;
-        Device operator=(const Device&) = delete;
-
-        VkDevice device() const;
-        VkPhysicalDevice pdevice() const;
-        VkInstance instance() const;
-        VkSurfaceKHR surface() const;
-        VkQueue graphicsQueue() const;
-        VkQueue presentQueue() const;
-        VkPhysicalDeviceProperties properties() const;
-        uint32_t timestampvalidbits() const;
-        bool initialized() const;
-
-        QueueFamilyIndices findQueueFamilies(VkPhysicalDevice pdevice);
-        SwapChainSupportDetails querySwapChainSupport(VkPhysicalDevice pdevice);
-        std::optional<uint32_t> findMemoryType(uint32_t typefilter, VkMemoryPropertyFlags flags);
-
-        VkFormat findSupportedFormat(const std::vector<VkFormat>& formats,
-                                     VkImageTiling tiling,
-                                     VkFormatFeatureFlags flags);
-        VkFormat depthformat();
-        bool stenchilComponent(VkFormat format);
-        const DeviceMemoryStats& memoryStats() const;
-        bool allocateMemory(DeviceMemory& memory, const VkMemoryRequirements requirements, VkMemoryPropertyFlags properties);
-        void freeMemory(DeviceMemory& memory);
-    private:
-        Window& m_window;
-        bool createInstance();
-        bool createSurface();
-        void pickPhysicalDevice();
-        void createLogicalDevice();
-        bool deviceSuitable(VkPhysicalDevice pdevice);
-
-        RendererConfig m_config;
-        DeviceMemoryStats m_memstats;
-        bool m_initialized = false;
         VkInstance m_instance = VK_NULL_HANDLE;
         VkSurfaceKHR m_surface = VK_NULL_HANDLE;
-        VkDevice m_device = VK_NULL_HANDLE;
-        VkPhysicalDevice m_physicaldevice = VK_NULL_HANDLE;
+        VkDevice m_handle = VK_NULL_HANDLE;
+        VkPhysicalDevice m_phandle = VK_NULL_HANDLE;
         VkQueue m_graphicsqueue = VK_NULL_HANDLE;
         VkQueue m_presentqueue = VK_NULL_HANDLE;
         VkDebugUtilsMessengerEXT m_debugmessenger = VK_NULL_HANDLE;
+        u32 m_graphicsfamily = 0;
+        u32 m_presentfamily = 0;
+        u32 m_timestampvalidbits = 0;
         VkPhysicalDeviceProperties m_properties{};
-        uint32_t m_timestampvalidbits = 0;
-        void initMemoryStats();
-        bool checkDeviceExtensionSupport(VkPhysicalDevice pdevice);
-        bool checkValidationSupport() const;
-        void createDebugMessenger();
+        DeviceMemoryStats m_memstats;
     };
+
+    [[nodiscard]] bool createDevice(Device& device, Window& window, const RendererConfig& config, Allocators::Arena& scratch);
+    void destroyDevice(Device& device);
+    bool allocateMemory(Device& device, DeviceMemory& memory, const VkMemoryRequirements& requirements, VkMemoryPropertyFlags properties);
+    void freeMemory(Device& device, DeviceMemory& memory);
+    VkFormat findDepthFormat(const Device& device);
+
 } //namespace Lumos

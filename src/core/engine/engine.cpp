@@ -18,7 +18,9 @@ namespace Lumos
     LumosEngine::~LumosEngine()
     {
         m_resourcemanager.reset();
-        m_renderer.reset();
+        if (m_renderer) {
+            destroyRenderer(*m_renderer);
+        }
         if (m_window) {
             destroyWindow(*m_window);
         }
@@ -43,8 +45,8 @@ namespace Lumos
                 .validationlayers = validation,
                 .vsync = true
             };
-            m_renderer.emplace(*m_window, config);
-            if (!m_renderer->initialized()) {
+            m_renderer = m_arena.make<Renderer>();
+            if (!m_renderer || !createRenderer(*m_renderer, *m_window, config, m_arena, m_swapchainarena, m_framearena)) {
                 m_initialized = false;
                 return m_initialized;
             }
@@ -127,7 +129,6 @@ namespace Lumos
             sample[statSlot::Work] = sample[statSlot::Frame] - sample[statSlot::Wait];
             m_framestats.push(sample);
         }
-        waitIdle();
     }
 
     void LumosEngine::update(f64 dt)
@@ -169,7 +170,10 @@ namespace Lumos
                 .debuglines = m_debugdraw.vertices()
             };
         }
-        const RenderStats rendstats = m_renderer->render(renderdata);
+        const RenderStats rendstats = renderFrame(*m_renderer, renderdata);
+        if (m_renderer->m_failed) {
+            m_running = false;
+        }
         m_debugdraw.clear();
         m_sample[statSlot::Fence] = rendstats.fencems;
         m_sample[statSlot::Acquire] = rendstats.acquirems;
@@ -198,12 +202,12 @@ namespace Lumos
     void LumosEngine::setOverlay(Overlay* overlay)
     {
         m_overlay = overlay;
-        m_renderer->setOverlay(overlay);
+        m_renderer->m_overlay = overlay;
     }
 
     VulkanCtx LumosEngine::vulkanCtx() const
     {
-        return m_renderer->context();
+        return vulkanContext(*m_renderer);
     }
 
     void LumosEngine::setPaused(bool paused)
@@ -267,7 +271,7 @@ namespace Lumos
         pollWindowEvents();
         if (m_window->m_resized) {
             m_window->m_resized = false;
-            m_renderer->windowResized(true);
+            m_renderer->m_framebufferresized = true;
         }
         if (shouldWindowClose(*m_window)) {
             m_running = false;
@@ -281,12 +285,12 @@ namespace Lumos
 
     void LumosEngine::setVsync(bool enabled)
     {
-        m_renderer->setvSync(enabled);
+        requestVsync(*m_renderer, enabled);
     }
 
     bool LumosEngine::vsync() const
     {
-        return m_renderer->vsync();
+        return m_renderer->m_config.vsync;
     }
 
     bool LumosEngine::gputimingvalid() const
@@ -296,7 +300,7 @@ namespace Lumos
     
     const DeviceMemoryStats& LumosEngine::memoryStats() const
     {
-        return m_renderer->memoryStats();
+        return m_renderer->m_device.m_memstats;
     }
 
     void LumosEngine::setTitle(std::string_view title)
@@ -306,7 +310,7 @@ namespace Lumos
 
     void LumosEngine::waitIdle()
     {
-        m_renderer->waitIdle();
+        vulkanWaitIdle(*m_renderer);
     }
 
     /********PRIVATE********/

@@ -55,6 +55,7 @@ namespace Lumos
     private:
         Allocators::Arena m_arena{Allocators::MiB(64)};
         Allocators::Arena m_framearena{Allocators::MiB(256)};
+        Allocators::Arena m_swapchainarena{Allocators::KiB(64)};
         Allocators::ArenaResource m_frameresource{m_framearena};
         bool m_initialized = false;
         bool m_running = true;
@@ -71,7 +72,7 @@ namespace Lumos
         std::vector<MeshInstance> m_cubes;
 
         Window* m_window = nullptr;
-        std::optional<Renderer> m_renderer;
+        Renderer* m_renderer = nullptr;
         std::optional<ResourceManager> m_resourcemanager;
         EventBus m_eventbus;
         Input m_input;

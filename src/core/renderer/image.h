@@ -1,8 +1,5 @@
 #pragma once
-#include <expected>
 #include <vulkan/vulkan.h>
-
-#include "vkunique.h"
 #include "devicememory.h"
 
 namespace Lumos
@@ -22,7 +19,7 @@ namespace Lumos
         VkImageTiling tiling = VK_IMAGE_TILING_OPTIMAL;
         VkMemoryPropertyFlags properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     };
-    class Device;
+    struct Device;
 
     struct Image
     {

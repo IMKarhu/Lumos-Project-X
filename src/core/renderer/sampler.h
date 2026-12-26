@@ -1,8 +1,7 @@
 #pragma once
-#include <expected>
-#include <map>
 #include <vulkan/vulkan.h>
-#include "vkunique.h"
+#include "types.h"
+#include <array>
 
 namespace Lumos
 {
@@ -38,34 +37,18 @@ namespace Lumos
 
         auto operator<=>(const SamplerDescription&) const = default;
     };
-    class Device;
-    class Sampler
+    struct Device;
+
+    [[nodiscard]] bool createSampler(Device& device, VkSampler& sampler, const SamplerDescription& description);
+
+    struct SamplerCache
     {
-    public:
-        static std::expected<Sampler, VkResult> create(Device& device, const SamplerDescription& desc);
-
-        Sampler() = default;
-        Sampler(Sampler&& other) noexcept = default;
-        Sampler& operator=(Sampler&& other) noexcept = default;
-
-        Sampler(const Sampler&) = delete;
-        Sampler& operator=(const Sampler&) = delete;
-
-        [[nodiscard]] VkSampler sampler() const;
-
-    private:
-        Sampler(UniqueSampler sampler, SamplerDescription desc);
-        UniqueSampler m_sampler;
-        SamplerDescription m_desc;
+        static constexpr u32 MAXSAMPLERS = 16;
+        std::array<SamplerDescription, MAXSAMPLERS> m_descriptions;
+        std::array<VkSampler, MAXSAMPLERS> m_samplers;
+        u32 m_count = 0;
     };
 
-    class SamplerCache
-    {
-    public:
-        explicit SamplerCache(Device& device);
-        std::expected<VkSampler, VkResult> get(const SamplerDescription& desc);
-    private:
-        Device* m_device = nullptr;
-        std::map<SamplerDescription, Sampler> m_samplers;
-    };
+    [[nodiscard]] bool getSampler(Device& device, SamplerCache& cache, VkSampler& sampler, const SamplerDescription& description);
+    void destroySamplerCache(Device& device, SamplerCache& cache);
 } //namespace Lumos

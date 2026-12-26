@@ -10,7 +10,7 @@
 
 namespace Lumos
 {
-    class Device;
+    struct Device;
     struct Buffer
     {
         VkBuffer m_handle = VK_NULL_HANDLE;

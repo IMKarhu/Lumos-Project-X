@@ -3,6 +3,7 @@
 #include "../windowing/window.h"
 #include "engine/logging.h"
 #include "errorcheck.h"
+#include "memory/arenascope.h"
 
 #include <print>
 #include <algorithm>
@@ -10,238 +11,11 @@
 
 namespace Lumos
 {
-    SwapChain::SwapChain(Device& device, Window& window, const RendererConfig& config, VkSwapchainKHR oldswapchain)
-        : m_device(device)
-        , m_window(window)
-        , m_config(config)
-    {
-        createSwapchain(oldswapchain);
-        createImageViews();
-        if(!VkCheck(createRenderSemaphores())) {
-            m_initialized = false;
-            return;
-        }
-    }
-
-    SwapChain::~SwapChain()
-    {
-        for (auto view : m_swapchainimageviews)
-        {
-            vkDestroyImageView(m_device.device(), view, nullptr);
-        }
-        for (auto view : m_uiimageviews)
-        {
-            vkDestroyImageView(m_device.device(), view, nullptr);
-        }
-        vkDestroySwapchainKHR(m_device.device(), m_swapchain, nullptr);
-    }
-
-    VkSwapchainKHR SwapChain::swapchain() const
-    {
-        return m_swapchain;
-    }
-
-    VkFormat SwapChain::imageformat() const
-    {
-        return m_swapchainimageformat;
-    }
-
-    VkFormat SwapChain::uiformat() const
-    {
-        return m_uiformat;
-    }
-
-    VkExtent2D SwapChain::extent() const
-    {
-        return m_swapchainextent;
-    }
-
-    const std::vector<VkImage>& SwapChain::images() const
-    {
-        return m_swapchainimages;
-    }
-    const std::vector<VkImageView>& SwapChain::imageviews() const
-    {
-        return m_swapchainimageviews;
-    }
-
-    const std::vector<VkImageView>& SwapChain::uiviews() const
-    {
-        return m_uiimageviews;
-    }
-
-    const std::vector<UniqueSemaphore>& SwapChain::renderfinishedsemaphores() const
-    {
-        return m_renderfinishedsemaphores;
-    }
-
-    bool SwapChain::initialized() const
-    {
-        return m_initialized;
-    }
-
-    /*********************/
-    /****** PRIVATE ******/
-    /*********************/
-
-    void SwapChain::createSwapchain(VkSwapchainKHR oldswapchain)
-    {
-        SwapChainSupportDetails swapchainsupport = m_device.querySwapChainSupport(m_device.pdevice());
-        VkSurfaceFormatKHR surfaceformat = swapchainSurfaceFormat(swapchainsupport.formats);
-        VkPresentModeKHR presentmode = swapchainPresentMode(swapchainsupport.presentModes);
-        VkExtent2D extent = swapExtent(swapchainsupport.capabilities, m_window);
-
-        uint32_t imagecount = swapchainsupport.capabilities.minImageCount + 1;
-        if (swapchainsupport.capabilities.maxImageCount > 0
-            && imagecount > swapchainsupport.capabilities.maxImageCount) {
-            imagecount = swapchainsupport.capabilities.maxImageCount;
-        }
-
-        const VkFormat viewformats[] = { VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM };
-        VkImageFormatListCreateInfo formatlist {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
-            .viewFormatCount = 2,
-            .pViewFormats = viewformats
-        };
-        const bool srgb = surfaceformat.format == VK_FORMAT_B8G8R8A8_SRGB;
-        VkSwapchainCreateInfoKHR swapinfo {
-            .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
-            .surface = m_device.surface(),
-            .minImageCount = imagecount,
-            .imageFormat = surfaceformat.format,
-            .imageColorSpace = surfaceformat.colorSpace,
-            .imageExtent = extent,
-            .imageArrayLayers = 1,
-            .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-        };
-        if (srgb) {
-            swapinfo.pNext = &formatlist;
-            swapinfo.flags = VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
-        }
-        m_uiformat = srgb ? VK_FORMAT_B8G8R8A8_UNORM : surfaceformat.format;
-        std::println("swapchain minImageCount {}", swapinfo.minImageCount);
-
-        auto indices = m_device.findQueueFamilies(m_device.pdevice());
-        uint32_t queuefamilyindices[] = {indices.graphicsFamily.value(), indices.presentFamily.value() };
-        if (indices.graphicsFamily != indices.presentFamily) {
-            swapinfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
-            swapinfo.queueFamilyIndexCount = 2;
-            swapinfo.pQueueFamilyIndices = queuefamilyindices;
-        }
-        else
-        {
-            swapinfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            swapinfo.queueFamilyIndexCount = 0;
-            swapinfo.pQueueFamilyIndices = nullptr;
-        }
-
-        swapinfo.preTransform = swapchainsupport.capabilities.currentTransform;
-        swapinfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-        swapinfo.presentMode = presentmode;
-        swapinfo.clipped = VK_TRUE;
-        swapinfo.oldSwapchain = oldswapchain;
-        
-        if (!VkCheck(vkCreateSwapchainKHR(m_device.device(), &swapinfo, nullptr, &m_swapchain))) {
-            m_initialized = false;
-            return;
-        }
-        
-        if (!VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, nullptr))) {
-            m_initialized = false;
-            return;
-        }
-
-        m_swapchainimages.resize(imagecount);
-        if (!VkCheck(vkGetSwapchainImagesKHR(m_device.device(), m_swapchain, &imagecount, m_swapchainimages.data()))) {
-            m_initialized = false;
-            return;
-        }
-
-        m_swapchainimageformat = surfaceformat.format;
-        m_swapchainextent = extent;
-        m_initialized = true;
-    }
-
-    void SwapChain::createImageViews()
-    {
-        m_swapchainimageviews.resize(m_swapchainimages.size());
-        m_uiimageviews.resize(m_swapchainimages.size());
-        for (size_t i = 0; i < m_swapchainimageviews.size(); i++) {
-            VkImageViewCreateInfo imageviewinfo {
-                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-                .image = m_swapchainimages[i],
-                .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                .format = m_swapchainimageformat,
-                .components = {
-                    .r = VK_COMPONENT_SWIZZLE_IDENTITY,
-                    .g = VK_COMPONENT_SWIZZLE_IDENTITY,
-                    .b = VK_COMPONENT_SWIZZLE_IDENTITY,
-                    .a = VK_COMPONENT_SWIZZLE_IDENTITY,
-                },
-                .subresourceRange = {
-                    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                    .baseMipLevel = 0,
-                    .levelCount = 1,
-                    .baseArrayLayer = 0,
-                    .layerCount = 1
-                }
-            };
-            
-            if(!VkCheck(vkCreateImageView(m_device.device(), &imageviewinfo, nullptr, &m_swapchainimageviews[i]))) {
-                m_initialized = false;
-                return;
-            }
-
-            VkImageViewCreateInfo uiview {
-                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-                .image = m_swapchainimages[i],
-                .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                .format = m_uiformat,
-                .components = {
-                    .r = VK_COMPONENT_SWIZZLE_IDENTITY,
-                    .g = VK_COMPONENT_SWIZZLE_IDENTITY,
-                    .b = VK_COMPONENT_SWIZZLE_IDENTITY,
-                    .a = VK_COMPONENT_SWIZZLE_IDENTITY,
-                },
-                .subresourceRange = {
-                    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                    .baseMipLevel = 0,
-                    .levelCount = 1,
-                    .baseArrayLayer = 0,
-                    .layerCount = 1
-                }
-            };
-            if(!VkCheck(vkCreateImageView(m_device.device(), &uiview, nullptr, &m_uiimageviews[i]))) {
-                m_initialized = false;
-                return;
-            }
-        }
-        m_initialized = true;
-    }
-
-    VkResult SwapChain::createRenderSemaphores()
-    {
-        VkSemaphoreCreateInfo semaphoreinfo{
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
-        };
-        m_renderfinishedsemaphores.resize(m_swapchainimages.size());
-        for (size_t i = 0; i < m_renderfinishedsemaphores.size(); ++i) {
-            auto semaphore = createUnique<vkDestroySemaphore>(m_device.device(), vkCreateSemaphore, semaphoreinfo);
-            if (!semaphore) {
-                return semaphore.error();
-            }
-            m_renderfinishedsemaphores[i] = std::move(*semaphore);
-        }
-        return VK_SUCCESS;
-    }
-
-    VkSurfaceFormatKHR SwapChain::swapchainSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& formats)
+    static VkSurfaceFormatKHR swapchainSurfaceFormat(std::span<const VkSurfaceFormatKHR> formats)
     {
         ConsoleLogger logger;
-        for (auto& format : std::as_const(formats))
-        {
-            if (format.format == VK_FORMAT_B8G8R8A8_SRGB && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
-            {
+        for (auto& format : formats) {
+            if (format.format == VK_FORMAT_B8G8R8A8_SRGB && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
                 LS_LOG_INFO(logger,"SwapChain surface format: VK_FORMAT_B8G8R8A8_SRGB and colorSpace: VK_COLOR_SPACE_SRGB_NONLINEAR_KHR");
                 return format;
             }
@@ -249,49 +23,215 @@ namespace Lumos
         return formats[0];
     }
 
-    VkPresentModeKHR SwapChain::swapchainPresentMode(const std::vector<VkPresentModeKHR>& presentmodes)
+    static VkPresentModeKHR swapchainPresentMode(std::span<const VkPresentModeKHR> presentmodes, bool vsync)
     {
         ConsoleLogger logger;
-        if (!m_config.vsync) {
-            for (auto& presentMode : std::as_const(presentmodes))
-            {
-                if (presentMode == VK_PRESENT_MODE_MAILBOX_KHR)
-                {
-                    LS_LOG_INFO(logger, "using VK_PRESENT_MODE_MAILBOX_KHR");
-                    return presentMode;
-                }
-            }
-
-            //maybe fallback to immediated mode?
-            for(auto& presentMode : std::as_const(presentmodes)) {
-                if (presentMode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
-                    LS_LOG_INFO(logger, "using VK_PRESENT_MODE_IMMEDIATE_KHR");
-                    return presentMode;
-                }
-            }
+        if (vsync) {
+            LS_LOG_INFO(logger, "using VK_PRESENT_MODE_FIFO_KHR");
+            return VK_PRESENT_MODE_FIFO_KHR;
         }
-        LS_LOG_INFO(logger, "using VK_PRESENT_MODE_FIFO_KHR");
+
+        if (std::ranges::find(presentmodes, VK_PRESENT_MODE_MAILBOX_KHR) != presentmodes.end()) {
+            LS_LOG_INFO(logger, "using VK_PRESENT_MODE_MAILBOX_KHR");
+            return VK_PRESENT_MODE_MAILBOX_KHR;
+        }
+        
+        if (std::ranges::find(presentmodes, VK_PRESENT_MODE_IMMEDIATE_KHR) != presentmodes.end()) {
+            LS_LOG_INFO(logger, "using VK_PRESENT_MODE_IMMEDIATE_KHR");
+            return VK_PRESENT_MODE_IMMEDIATE_KHR;
+        }
         return VK_PRESENT_MODE_FIFO_KHR;
     }
 
-    VkExtent2D SwapChain::swapExtent(const VkSurfaceCapabilitiesKHR& capabilities, Window& window)
+    static VkExtent2D swapExtent(const VkSurfaceCapabilitiesKHR& capabilities, const Window& window)
     {
-        if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max())
-        {
+        if (capabilities.currentExtent.width != std::numeric_limits<u32>::max()) {
             return capabilities.currentExtent;
         }
-        else
-        {
-            glm::ivec2 size = framebufferSize(m_window);
-            VkExtent2D actualExtent = {
-                static_cast<uint32_t>(size.x),
-                static_cast<uint32_t>(size.y)
-            };
 
-            actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
-            actualExtent.height = std::clamp(actualExtent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+        glm::ivec2 size = framebufferSize(window);
+        VkExtent2D actualExtent = {
+            static_cast<uint32_t>(size.x),
+            static_cast<uint32_t>(size.y)
+        };
 
-            return actualExtent;
+        actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+        actualExtent.height = std::clamp(actualExtent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+
+        return actualExtent;
+    }
+
+    static bool createView(Device& device, VkImage image, VkFormat format, VkImageView& view)
+    {
+        VkImageViewCreateInfo info {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = image,
+            .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .format = format,
+            .components = {
+                .r = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .g = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .b = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .a = VK_COMPONENT_SWIZZLE_IDENTITY,
+            },
+            .subresourceRange = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = 0,
+                .layerCount = 1
+            }
+        };
+
+        return VkCheck(vkCreateImageView(device.m_handle, &info, nullptr, &view));
+    }
+
+
+    static bool createImageObjects(Device& device, SwapChain& swapchain)
+    {
+        const VkSemaphoreCreateInfo semaphoreinfo {
+            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
+        };
+
+        for (u32 i = 0; i < swapchain.m_images.size(); ++i) {
+            if (!createView(device, swapchain.m_images[i], swapchain.m_colorformat, swapchain.m_views[i])) {
+                return false;
+            }
+
+            if (!createView(device, swapchain.m_images[i], swapchain.m_uiformat, swapchain.m_uiviews[i])) {
+                return false;
+            }
+
+            if (!VkCheck(vkCreateSemaphore(device.m_handle, &semaphoreinfo, nullptr, &swapchain.m_renderfinishedsemaphores[i]))) {
+                return false;
+            }
         }
+        return true;
+    }
+
+    bool createSwapChain(Device& device, SwapChain& swapchain, Window& window, bool vsync, Allocators::Arena& arena, Allocators::Arena& scratch)
+    {
+        Allocators::ArenaScope scope(scratch);
+
+        VkSurfaceCapabilitiesKHR capabilities;
+        if (!VkCheck(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device.m_phandle, device.m_surface, &capabilities))) {
+            return false;
+        }
+
+        u32 formatcount = 0;
+        if (!VkCheck(vkGetPhysicalDeviceSurfaceFormatsKHR(device.m_phandle, device.m_surface, &formatcount, nullptr))) {
+            return false;
+        }
+        std::span<VkSurfaceFormatKHR> formats = scratch.array<VkSurfaceFormatKHR>(formatcount);
+        if (!VkCheck(vkGetPhysicalDeviceSurfaceFormatsKHR(device.m_phandle, device.m_surface, &formatcount, formats.data()))) {
+            return false;
+        }
+
+        u32 modecount = 0;
+        if (!VkCheck(vkGetPhysicalDeviceSurfacePresentModesKHR(device.m_phandle, device.m_surface, &modecount, nullptr))) {
+            return false;
+        }
+        std::span<VkPresentModeKHR> modes = scratch.array<VkPresentModeKHR>(modecount);
+        if (!VkCheck(vkGetPhysicalDeviceSurfacePresentModesKHR(device.m_phandle, device.m_surface, &modecount, modes.data()))) {
+            return false;
+        }
+
+        // const SwapChainSupportDetails swapchainsupport = m_device.querySwapChainSupport(m_device.pdevice());
+        const VkSurfaceFormatKHR surfaceformat = swapchainSurfaceFormat(formats);
+        const VkPresentModeKHR presentmode = swapchainPresentMode(modes, vsync);
+        const VkExtent2D extent = swapExtent(capabilities, window);
+
+        u32 mincount = capabilities.minImageCount + 1;
+        if (capabilities.maxImageCount > 0) {
+            mincount = std::min(mincount, capabilities.maxImageCount);
+        }
+
+        VkSwapchainCreateInfoKHR swapinfo {
+            .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+            .surface = device.m_surface,
+            .minImageCount = mincount,
+            .imageFormat = surfaceformat.format,
+            .imageColorSpace = surfaceformat.colorSpace,
+            .imageExtent = extent,
+            .imageArrayLayers = 1,
+            .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+            .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
+            .preTransform = capabilities.currentTransform,
+            .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+            .presentMode = presentmode,
+            .clipped = VK_TRUE
+        };
+
+        // ui needs UNORM view of the same images
+        const VkFormat viewformats[] = { VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM };
+        VkImageFormatListCreateInfo formatlist {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
+            .viewFormatCount = 2,
+            .pViewFormats = viewformats
+        };
+        const bool srgb = surfaceformat.format == VK_FORMAT_B8G8R8A8_SRGB;
+        if (srgb) {
+            swapinfo.pNext = &formatlist;
+            swapinfo.flags = VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
+        }
+
+        const u32 families[] = { device.m_graphicsfamily, device.m_presentfamily };
+        if (device.m_graphicsfamily != device.m_presentfamily) {
+            swapinfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
+            swapinfo.queueFamilyIndexCount = 2;
+            swapinfo.pQueueFamilyIndices = families;
+        }
+
+        if (!VkCheck(vkCreateSwapchainKHR(device.m_handle, &swapinfo, nullptr, &swapchain.m_handle))) {
+            return false;
+        }
+        swapchain.m_colorformat = surfaceformat.format;
+        swapchain.m_uiformat = srgb ? VK_FORMAT_B8G8R8A8_UNORM : surfaceformat.format;
+        swapchain.m_extent = extent;
+
+        u32 imagecount = 0;
+        vkGetSwapchainImagesKHR(device.m_handle, swapchain.m_handle, &imagecount, nullptr);
+        swapchain.m_images = arena.array<VkImage>(imagecount);
+        swapchain.m_views = arena.array<VkImageView>(imagecount);
+        swapchain.m_uiviews = arena.array<VkImageView>(imagecount);
+        swapchain.m_renderfinishedsemaphores = arena.array<VkSemaphore>(imagecount);
+
+        if (swapchain.m_renderfinishedsemaphores.empty()) {
+            destroySwapChain(device, swapchain);
+            return false;
+        }
+
+        if (!VkCheck(vkGetSwapchainImagesKHR(device.m_handle, swapchain.m_handle, &imagecount, swapchain.m_images.data()))) {
+            destroySwapChain(device, swapchain);
+            return false;
+        }
+
+        if (!createImageObjects(device, swapchain)) {
+            destroySwapChain(device, swapchain);
+            return false;
+        }
+
+        ConsoleLogger logger;
+        LS_LOG_INFO(logger, std::format("Swapchain: {} images, {}, {}", swapchain.m_images.size(),
+                    string_VkFormat(swapchain.m_colorformat), string_VkPresentModeKHR(presentmode)));
+        return true;
+    }
+
+    void destroySwapChain(Device& device, SwapChain& swapchain)
+    {
+        for (VkImageView view : swapchain.m_views) {
+            vkDestroyImageView(device.m_handle, view, nullptr);
+        }
+
+        for (VkImageView view : swapchain.m_uiviews) {
+            vkDestroyImageView(device.m_handle, view, nullptr);
+        }
+
+        for (VkSemaphore semaphore : swapchain.m_renderfinishedsemaphores) {
+            vkDestroySemaphore(device.m_handle, semaphore, nullptr);
+        }
+
+        vkDestroySwapchainKHR(device.m_handle, swapchain.m_handle, nullptr);
+        swapchain = {};
     }
 } //namespace Lumos
